@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,18 +46,23 @@ public class NewsIngestionService {
 
     @Transactional
     public NewsIngestionResult ingest(NewsIngestionCommand command) {
+        return ingestWithArticles(command).result();
+    }
+
+    @Transactional
+    public NewsIngestionOutcome ingestWithArticles(NewsIngestionCommand command) {
         NewsIngestionMetrics.Run run = metrics.start();
         try {
-            NewsIngestionResult result = ingestInternal(command);
-            run.success(result);
-            return result;
+            NewsIngestionOutcome outcome = ingestInternal(command);
+            run.success(outcome.result());
+            return outcome;
         } catch (RuntimeException | Error exception) {
             run.failure();
             throw exception;
         }
     }
 
-    private NewsIngestionResult ingestInternal(NewsIngestionCommand command) {
+    private NewsIngestionOutcome ingestInternal(NewsIngestionCommand command) {
         NewsSearchResult searchResult = newsProvider.search(command.toSearchQuery());
         Instant collectedAt = Instant.now(clock);
         Map<String, IngestionCandidate> candidates = new LinkedHashMap<>();
@@ -75,19 +81,21 @@ public class NewsIngestionService {
 
         int created = 0;
         int updated = 0;
+        List<Long> articleIds = new java.util.ArrayList<>();
 
         for (IngestionCandidate candidate : candidates.values()) {
             NewsArticle existingArticle = newsArticleRepository.findBySourceUrlHash(candidate.newsUrl().hash())
                     .orElse(null);
 
             if (existingArticle == null) {
-                createArticle(candidate, collectedAt);
+                addArticleId(articleIds, createArticle(candidate, collectedAt));
                 created++;
                 continue;
             }
 
             boolean changed = updateArticle(existingArticle, candidate, collectedAt);
             newsArticleRepository.saveAndFlush(existingArticle);
+            addArticleId(articleIds, existingArticle);
             if (changed) {
                 updated++;
             } else {
@@ -95,10 +103,13 @@ public class NewsIngestionService {
             }
         }
 
-        return new NewsIngestionResult(searchResult.articles().size(), created, updated, skipped);
+        return new NewsIngestionOutcome(
+                new NewsIngestionResult(searchResult.articles().size(), created, updated, skipped),
+                articleIds
+        );
     }
 
-    private void createArticle(IngestionCandidate candidate, Instant collectedAt) {
+    private NewsArticle createArticle(IngestionCandidate candidate, Instant collectedAt) {
         try {
             NewsProviderArticle article = candidate.article();
             NewsArticle newsArticle = NewsArticle.create(
@@ -111,8 +122,15 @@ public class NewsIngestionService {
                     collectedAt
             );
             newsArticleRepository.saveAndFlush(newsArticle);
+            return newsArticle;
         } catch (DataIntegrityViolationException exception) {
             throw new NewsIngestionException("News article already exists for the source URL hash.", exception);
+        }
+    }
+
+    private void addArticleId(List<Long> articleIds, NewsArticle article) {
+        if (article.getId() != null) {
+            articleIds.add(article.getId());
         }
     }
 

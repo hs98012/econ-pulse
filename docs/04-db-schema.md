@@ -90,6 +90,14 @@ unique 제약은 최종 동시성 안전장치다. 현재 순차 요청은 멱�
 충돌은 application 충돌 예외로 트랜잭션을 실패시킨다. 같은 트랜잭션에서 rollback-only
 상태를 무시하고 재조회하지 않으며, 자동 재시도나 잠금은 운영 준비 단계에서 검토한다.
 
+### `term_news_sync_statuses`
+
+용어별 read-through 신선도를 뉴스의 `collected_at`과 분리해 저장한다. V3에서
+`economic_term_id` UNIQUE/FK, `last_query VARCHAR(100)`,
+`last_successful_synced_at DATETIME(6)`, 음수가 아닌 `last_result_count`, 생성·수정 시각을
+추가한다. 검색 결과 0건도 성공 행을 저장하며 Provider 실패는 이 행을 갱신하지 않는다.
+용어명과 `last_query`가 다르면 남은 TTL과 무관하게 miss다.
+
 ### `popular_term_snapshots`
 
 | 컬럼 | 타입 | 제약 |
@@ -139,6 +147,13 @@ ACTIVE MySQL 용어 정보를 한 번에 결합하고 미존재·INACTIVE ID를 
 - 테스트 데이터는 테스트 코드 또는 테스트 전용 fixture에서 생성한다.
 - 로컬 개발용 샘플 데이터는 `local` profile과 `econpulse.seed.enabled=true`가 명시된 경우에만 생성한다.
 - `scripts/seed-local.sh`는 seed 실행 후 애플리케이션을 종료하며, 같은 정규화 이름이 이미 있으면 건너뛰어 재실행해도 중복 행을 만들지 않는다.
+- 부하 테스트 fixture는 운영 데이터·Flyway와 분리된 `testdata` 패키지에 두고
+  `dev` 또는 `local` profile과 `econpulse.load-test-data.enabled=true`가 모두 지정된
+  경우에만 실행한다.
+- `scripts/seed-load-test-data.sh`는 경제용어 1,000건, 뉴스 3,000건, 용어별 2~5개
+  매핑과 UTC 오늘의 Redis Sorted Set 점수를 생성한 뒤 종료한다. 고정 용어명, URL,
+  매핑 unique key와 Redis member를 사용해 재실행을 멱등적으로 처리하고 생성 전후 전체
+  건수를 로그로 남긴다.
 - 운영 환경에서 seed 기능이 자동 실행되지 않아야 하며, 실제 API 키나 외부 뉴스 데이터는 seed에 포함하지 않는다.
 
 ## 4. 검색 성능 검토

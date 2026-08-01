@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.econpulse.mapping.domain.MatchType;
 import com.econpulse.mapping.domain.TermNewsMapping;
 import com.econpulse.mapping.infrastructure.TermNewsMappingRepository;
+import com.econpulse.mapping.infrastructure.TermNewsSyncStatusRepository;
 import com.econpulse.news.domain.NewsArticle;
 import com.econpulse.term.application.TermNotFoundException;
 import com.econpulse.term.domain.EconomicTerm;
@@ -18,6 +19,8 @@ import com.econpulse.term.domain.TermStatus;
 import com.econpulse.term.infrastructure.EconomicTermRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.beans.factory.ObjectProvider;
 
 @ExtendWith(MockitoExtension.class)
 class TermRelatedNewsQueryServiceTest {
@@ -36,12 +40,17 @@ class TermRelatedNewsQueryServiceTest {
     private EconomicTermRepository termRepository;
     @Mock
     private TermNewsMappingRepository mappingRepository;
+    @Mock
+    private TermNewsSyncStatusRepository syncStatusRepository;
+    @Mock
+    private ObjectProvider<TermNewsRefreshService> refreshServiceProvider;
 
     private TermRelatedNewsQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new TermRelatedNewsQueryService(termRepository, mappingRepository);
+        service = new TermRelatedNewsQueryService(termRepository, mappingRepository, syncStatusRepository,
+                refreshServiceProvider, new TermNewsCacheProperties(Duration.ofMinutes(30), 100), Clock.systemUTC());
     }
 
     @Test

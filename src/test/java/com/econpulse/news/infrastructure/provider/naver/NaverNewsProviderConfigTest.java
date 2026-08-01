@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 
 class NaverNewsProviderConfigTest {
 
@@ -29,6 +30,25 @@ class NaverNewsProviderConfigTest {
                     assertThat(properties.baseUrl()).isEqualTo("https://provider.example");
                     assertThat(properties.connectTimeout()).isEqualTo(Duration.ofMillis(250));
                     assertThat(properties.readTimeout()).isEqualTo(Duration.ofMillis(400));
+                });
+    }
+
+    @Test
+    void applicationYamlEnvironmentVariablesSelectNaverProvider() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withUserConfiguration(NaverNewsProviderConfig.class)
+                .withSystemProperties(
+                        "ECONPULSE_NEWS_PROVIDER_TYPE=naver",
+                        "NAVER_NEWS_CLIENT_ID=" + CLIENT_ID,
+                        "NAVER_NEWS_CLIENT_SECRET=" + CLIENT_SECRET
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(NewsProvider.class);
+                    assertThat(context.getBean(NewsProvider.class)).isInstanceOf(NaverNewsProvider.class);
+                    assertThat(context.getEnvironment().getProperty("econpulse.news.provider.type"))
+                            .isEqualTo("naver");
                 });
     }
 

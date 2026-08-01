@@ -64,6 +64,7 @@ docker compose down
 
 - Logstash JSON console 로그와 환경변수 기반 MySQL·Redis 설정
 - Provider 기본 `none`; Naver 선택 시에만 외부 주입한 Client ID·Secret 사용
+- 관련 뉴스 캐시 TTL 기본 30분. `ECONPULSE_NEWS_CACHE_TTL`로 변경 가능
 - 내부 API 기본 비활성
 - health detail 비노출, Actuator web endpoint `health,info`만 노출
 - Micrometer는 내부 MeterRegistry에만 기록하고 `/actuator/metrics`와
@@ -72,7 +73,8 @@ docker compose down
 
 ## Flyway와 재기동
 
-애플리케이션 최초 기동이 빈 schema에 V1과 V2를 순서대로 적용한다. Hibernate
+애플리케이션 최초 기동이 빈 schema에 V1부터 V3까지 순서대로 적용한다. V3는 용어별
+뉴스 read-through 성공 상태 테이블을 추가한다. Hibernate
 `ddl-auto=validate`가 migration schema와 Entity 계약을 검증한다. 두 번째 기동은 같은
 `flyway_schema_history`를 읽고 migration을 다시 적용하지 않는다. 기존 migration을
 수정하거나 운영에서 Flyway clean을 활성화하지 않는다.

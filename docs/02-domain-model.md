@@ -78,12 +78,13 @@ JPA 연관관계는 필요한 방향만 정의하고 컬렉션의 무제한 즉�
 - `NewsProvider`: 외부 뉴스 검색을 provider-neutral 요청·응답 모델로 감싸는 application Port
 - `FakeNewsProvider`: 외부 HTTP 없이 테스트와 로컬 개발에서 사용하는 in-memory Adapter
 - `NaverNewsProvider`: `provider.type=naver`일 때만 등록되어 Naver 뉴스 검색 응답을 Port 모델로 변환하는 HTTP Adapter
-- `NewsIngestionService`: `NewsProvider` 결과를 수집하고 정규화 URL 해시 기준으로 `NewsArticle`을 멱등 저장한다.
+- `NewsIngestionService`: `NewsProvider` 결과를 수집하고 정규화 URL 해시 기준으로 `NewsArticle`을 멱등 저장하며, 공개 read-through 흐름에는 이번 수집에서 식별한 정확한 뉴스 ID도 반환한다.
 - `NewsQueryService`: 저장된 뉴스를 `publishedAt DESC, id DESC` 순서로 Repository에서 페이징 조회하고 목록·상세 DTO로 변환한다. 존재하지 않는 ID는 `NEWS_NOT_FOUND` 비즈니스 예외로 처리한다.
 - `TermNewsMappingService`: 명시적으로 전달된 용어·뉴스·근거를 검증하고 멱등 저장
 - `TermNewsAutoMappingService`: 최대 100개의 명시적 뉴스 ID를 ACTIVE 용어 전체와 순수 매처로 비교하고 후보만 기존 매핑 저장 서비스에 전달해 결과를 집계한다.
 - `MappingRebuildController`: 기본 비활성 내부 API에서 API 요청을 자동 매핑 Command로 변환하고 집계 결과 DTO만 반환한다. AutoMappingService에만 의존하며 저장 규칙을 보유하지 않는다.
-- `TermRelatedNewsQueryService`: ACTIVE 용어 존재를 확인한 뒤 매핑과 뉴스를 DB 최신순 페이징으로 조회해 공개 응답 모델로 변환한다. 매핑 생성·갱신 책임은 없다.
+- `TermRelatedNewsQueryService`: ACTIVE 용어와 용어별 sync 상태를 확인하고 cache miss이면 `TermNewsRefreshService`를 호출한 뒤 DB 최신순 페이지를 반환한다.
+- `TermNewsRefreshService`: 현재 용어명으로 provider-neutral 수집을 실행하고 이번 수집 ID만 기존 매처로 현재 용어에 매핑한 뒤 성공 sync 상태를 저장한다.
 - `PopularTermService`: Redis 점수 증가와 상위 순위 조회
 - `PopularTermQueryService`: UTC 오늘 또는 명시 날짜의 Redis 순위를 ACTIVE MySQL 용어와
   결합하고 누락·비활성 항목을 제외한 뒤 공개 rank를 다시 부여한다.
@@ -120,7 +121,7 @@ JPA 연관관계는 필요한 방향만 정의하고 컬렉션의 무제한 즉�
 - 외부 응답의 빈 요약은 기존 정상 요약을 덮어쓰지 않는다.
 - 동시 저장 등으로 DB unique 충돌이 발생하면 수집 예외로 변환하고 트랜잭션을 실패시킨다. 복잡한 락이나 자동 재시도는 아직 구현하지 않는다.
 - `POST /internal/api/v1/news/sync`는 API DTO를 `NewsIngestionCommand`로 변환해 동기 수집을 명시적으로 실행한다. Controller는 `NewsIngestionService`에만 의존한다.
-- 내부 동기화 API와 수집 서비스 Bean은 `econpulse.internal.news-sync.enabled=true`일 때만 생성하며 기본값은 false다.
+- 수집 서비스는 공개 read-through 흐름을 위해 항상 생성되며 구성된 `NewsProvider` Port를 사용한다. Provider가 없으면 Provider unavailable로 처리하고, 내부 Controller만 `econpulse.internal.news-sync.enabled=true`일 때 노출된다.
 - Fake Provider Bean과 로컬 fixture는 `local` profile에만 존재하고 운영 기본 profile에서는 자동 선택되지 않는다.
 - Naver Provider Bean은 type이 `naver`이고 client ID/secret이 모두 있을 때만 기동하며 Fake와 동시에 등록되지 않는다.
 - Provider timeout, rate limit, temporary failure는 `NEWS_PROVIDER_UNAVAILABLE`, 인증 실패와 잘못된 응답은 `NEWS_PROVIDER_BAD_RESPONSE`로 변환하며 외부 상세는 노출하지 않는다.
@@ -151,10 +152,12 @@ JPA 연관관계는 필요한 방향만 정의하고 컬렉션의 무제한 즉�
 - 자동 매핑은 뉴스 ID와 용어 ID 오름차순으로 처리한다. ACTIVE 용어만 별칭과 함께 조회하며 비활성 용어는 평가하지 않는다. 모든 요청 뉴스가 존재해야 하고 후보 없는 조합은 저장 서비스를 호출하지 않는다.
 - 집계의 `evaluatedPairCount = matchedCandidateCount + unmatchedPairCount`, `matchedCandidateCount = created + updated + skipped` 관계를 보장한다.
 - 최대 100개의 명시적 뉴스 ID를 받는 조건부 내부 매핑 재처리 Controller를 구현했다. 뉴스 동기화와 독립적으로 실행한다.
-- `TermRelatedNewsQueryService`는 ACTIVE 용어의 관련 뉴스를 `publishedAt DESC, newsArticle.id DESC`로 DB 페이징한다. join fetch와 명시적 count query로 N+1 없이 뉴스 공개 필드, match type, confidence score와 UTC matched time을 반환하며 매핑이 없으면 빈 페이지다.
-- 기존 `GET /api/v1/terms/{termId}/news`는 이 Application Query를 사용한다. 이번 Query 보강에서는 Controller를 새로 추가하거나 저장 정책을 변경하지 않았다.
+- `TermRelatedNewsQueryService`는 용어명과 `TermNewsSyncStatus`의 최근 성공 시각을 기본 30분 TTL로 비교한다. hit는 DB만 읽고, miss/만료/용어명 변경은 수집과 현재 용어 매핑 후 DB를 다시 조회한다. 0건 성공도 상태를 기록한다.
+- Provider 실패는 성공 상태를 갱신하지 않으며 기존 매핑이 있으면 stale, 없으면 빈 페이지다. DB 오류는 숨기지 않는다.
+- 응답은 계속 `publishedAt DESC, newsArticle.id DESC` DB 페이징이며 공개 필드와 매핑 근거 계약을 유지한다.
+- 동일 인스턴스의 용어별 miss는 JVM 단일-flight 잠금으로 합친다. 잠금은 조회된 용어별로 프로세스 수명 동안 유지되며, 다중 인스턴스 중복 호출을 막는 분산 락은 현재 범위가 아니다.
 - Fake Provider → `NewsIngestionService` → `mapNews` → 공개 관련 뉴스 API 핵심 E2E는 실제 MySQL에서 재실행 멱등성까지 검증했다.
-- Phase 3는 완료했다. 뉴스 수집 후 자동 호출, 뉴스별 연결 용어 조회, ID 없는 전체 재처리와 스케줄러는 후속 운영 개선 backlog다.
+- 공개 조회의 read-through 수집·현재 용어 자동 매핑은 완료했다. 뉴스별 연결 용어 조회, ID 없는 전체 재처리와 스케줄러는 후속 운영 개선 backlog다.
 
 ## 5. 실시간 인기 용어 집계
 

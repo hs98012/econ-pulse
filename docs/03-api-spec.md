@@ -425,8 +425,8 @@ Redis 기록이 unavailable이면 비민감 용어 ID만 포함한 warning을 �
 `POST /internal/api/v1/news/sync`
 
 이 API는 외부 공개 대상이 아닌 운영자·내부 작업용 동기 실행 API다. 기본 설정
-`econpulse.internal.news-sync.enabled=false`에서는 Controller와 수집 서비스 Bean이
-등록되지 않는다. `local` profile은 local fixture용 `FakeNewsProvider`와 API를
+`econpulse.internal.news-sync.enabled=false`에서는 내부 Controller가 등록되지 않는다.
+수집 서비스는 공개 read-through 조회에도 사용되므로 항상 등록되고 구성된 `NewsProvider` Port를 사용한다. Provider가 없으면 unavailable fallback을 적용한다. `local` profile은 local fixture용 `FakeNewsProvider`와 API를
 활성화하며 환경변수 `ECONPULSE_INTERNAL_NEWS_SYNC_ENABLED`로 명시적으로 덮어쓸 수
 있다. 운영 환경에서는 실제 Provider와 함께 별도 인증 또는 네트워크 제한이 필요하다.
 
@@ -599,6 +599,10 @@ API는 동기 `200 OK` 방식이고 부분 성공 응답을 제공하지 않는�
 - 클라이언트 정렬 입력은 지원하지 않는다.
 - DB 정렬은 `NewsArticle.publishedAt DESC`, 동일 시각은 `NewsArticle.id DESC`다.
 - 매핑이 없으면 `200 OK`와 빈 페이지를 반환한다.
+- 최근 같은 용어명으로 성공한 동기화가 `econpulse.news.cache-ttl`(기본 `30m`) 안이면 DB만 조회한다.
+- sync 기록이 없거나 만료됐거나 용어명이 바뀌면 현재 용어명으로 Provider를 호출하고, URL SHA-256 멱등 저장과 기존 matcher 기반 현재 용어 매핑 후 DB를 다시 조회한다. 0건 성공도 TTL hit가 된다.
+- Provider 실패 시 성공 sync 시각은 갱신하지 않는다. 기존 매핑은 stale로, 없으면 빈 페이지로 반환하며 외부 상세는 노출하지 않는다.
+- 동일 프로세스의 동일 용어 동시 miss는 용어별 JVM 잠금으로 한 번만 갱신한다. 다중 인스턴스 간 중복 호출은 허용될 수 있다.
 
 응답:
 

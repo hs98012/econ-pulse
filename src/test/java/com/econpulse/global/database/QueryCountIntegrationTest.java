@@ -115,7 +115,7 @@ class QueryCountIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(relatedNewsQueryService.find(new TermRelatedNewsQuery(term.getId(), 0, 2)).content())
                 .hasSize(2);
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(3);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(5);
     }
 
     private NewsArticle article(int sequence) {

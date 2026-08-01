@@ -106,6 +106,8 @@ Phase 2 완료 기준은 이후 Phase에서도 회귀 테스트로 유지한다.
 - 완료: 발행시각 DESC, 뉴스 ID DESC의 DB 페이징과 Controller·Repository·MySQL 통합 테스트
 - 완료: ACTIVE 용어 관련 뉴스 Application Query의 UTC matched time, 빈/마지막/범위 밖 페이지와 자동 매핑 재실행 중복 방지 검증
 - 완료: Fake Provider → 멱등 뉴스 저장 → 단일 뉴스 자동 매핑 → 공개 관련 뉴스 조회 핵심 E2E와 재실행 멱등성 검증
+- 완료: 공개 관련 뉴스 조회의 용어별 30분 TTL read-through 수집·현재 용어 자동 매핑·0건 캐시·stale fallback
+- 완료: 용어명 변경 강제 refresh, Clock 기반 TTL 테스트와 동일 인스턴스 용어별 단일-flight 제어
 
 ### 성공 기준
 
@@ -115,7 +117,7 @@ Phase 2 완료 기준은 이후 Phase에서도 회귀 테스트로 유지한다.
 - 충족: Fake Provider부터 뉴스 수집, 자동 매핑, 공개 관련 뉴스 조회까지 실제 MySQL E2E 테스트가 통과한다.
 
 Phase 3 핵심 제품 흐름은 완료했다. 실제 운영 Naver 자격 증명 smoke, 뉴스별 연결 용어
-조회, 뉴스 수집 후 자동 매핑 orchestration, ID 없는 전체·날짜 범위 재처리, 비동기 Job,
+조회, ID 없는 전체·날짜 범위 재처리, 비동기 Job,
 Spring Batch와 수집 스케줄러는 완료 범위 밖이며 `docs/15-backlog.md`에서 관리한다.
 
 ## Phase 4. Redis 인기 검색어

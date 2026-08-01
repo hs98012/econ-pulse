@@ -65,6 +65,7 @@ public interface EconomicTermRepository extends JpaRepository<EconomicTerm, Long
 
     Optional<EconomicTerm> findByNormalizedName(String normalizedName);
 
+    @EntityGraph(attributePaths = "aliases")
     Optional<EconomicTerm> findByIdAndStatus(Long id, TermStatus status);
 
     List<EconomicTerm> findAllByIdInAndStatus(List<Long> ids, TermStatus status);

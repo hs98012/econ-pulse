@@ -35,8 +35,10 @@ econpulse:
     retention: ${ECONPULSE_POPULAR_TERMS_RETENTION:7d}
     max-query-size: ${ECONPULSE_POPULAR_TERMS_MAX_QUERY_SIZE:100}
   news:
+    cache-ttl: ${ECONPULSE_NEWS_CACHE_TTL:30m}
+    cache-fetch-size: ${ECONPULSE_NEWS_CACHE_FETCH_SIZE:100}
     provider:
-      type: none
+      type: ${ECONPULSE_NEWS_PROVIDER_TYPE:none}
     naver:
       base-url: ${NAVER_NEWS_BASE_URL:https://openapi.naver.com}
       client-id: ${NAVER_NEWS_CLIENT_ID:}

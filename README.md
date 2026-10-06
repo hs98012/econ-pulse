@@ -1,149 +1,222 @@
 # EconPulse
 
-경제용어 사전에 최신 뉴스를 연결하고 Redis 기반 일간 인기 경제용어를 제공하는
-Spring Boot 백엔드입니다. EconPulse backend MVP와 Phase 5 핵심 운영 준비 범위는
-완료됐습니다. 자동 테스트·CI와 로컬 클린 환경 재현까지 검증했으며, 실제 운영 배포와
-외부 운영 인프라는 backlog입니다.
+경제·금융 용어를 조회하고, 각 용어와 관련된 최신 뉴스와 인기 순위를 함께 제공하는 Spring Boot 백엔드 서비스다.
 
-현재 버전은 `1.0.0`입니다. 이 표시는 MVP 범위 완료를 뜻하며 무중단 운영이나
-production-ready 배포 환경을 보장한다는 의미는 아닙니다.
+외부 뉴스 Provider와 Redis를 애플리케이션 로직에서 분리하고, 뉴스 수집·저장·용어 매핑을 반복 실행해도 중복 데이터가 생기지 않도록 구성했다. 또한 캐시 장애나 외부 Provider 오류가 발생했을 때 기존 데이터로 서비스를 계속 제공할 수 있도록 예외 처리와 운영 상태 점검 기능을 추가했다.
 
 ## 주요 기능
 
-- 경제용어 CRUD, ACTIVE 목록·이름/별칭 검색과 상세 조회
-- Provider-neutral 뉴스 수집, URL hash 기반 멱등 저장과 뉴스 목록·상세 조회
-- Fake/Naver Provider Adapter, 순수 용어 매처와 멱등 자동 매핑
-- 용어별 관련 뉴스 read-through 캐시와 최신순 공개 조회
-- Redis UTC 일간 인기 점수, 상세 조회 기록과 인기 순위 공개 API
-- Redis 기록 장애 fail-open과 인기 조회 장애 503 분리
-- Actuator health·liveness·readiness, `X-Request-Id`, 구조화 로그
-- Micrometer 핵심 메트릭, MySQL 실행계획 점검, GitHub Actions CI
+- 경제·금융 용어 조회, 이름·별칭 검색
+- 용어별 관련 뉴스 조회
+- 외부 뉴스 수집 및 용어 자동 매핑
+- URL hash 기반 뉴스 중복 저장 방지
+- Redis 기반 일간 인기 용어 집계
+- 관련 뉴스 read-through 캐시
+- 외부 Provider 실패 시 기존 데이터 반환
+- Actuator 기반 health / liveness / readiness 확인
+- 구조화 로그와 요청 ID 추적
+- GitHub Actions 기반 테스트 및 품질 검증
 
 ## 기술 스택
 
-- Java 17, Spring Boot 3.5.15, Gradle Wrapper 8.14.5
-- Spring Web, Data JPA, Data Redis, Validation, Actuator, Micrometer Core
-- MySQL 8.0, Redis 7, Flyway, Docker Compose
-- JUnit 5, Testcontainers, MockWebServer, ArchUnit, Checkstyle, JaCoCo
+| 영역 | 기술 |
+| --- | --- |
+| Language | Java 17 |
+| Framework | Spring Boot 3.5.15 |
+| Database | MySQL 8.0 |
+| Cache | Redis 7 |
+| ORM / Migration | Spring Data JPA, Flyway |
+| Test | JUnit 5, Testcontainers, MockWebServer |
+| Quality | ArchUnit, Checkstyle, JaCoCo |
+| Infra | Docker Compose, GitHub Actions |
+| Monitoring | Spring Actuator, Micrometer |
 
-## 아키텍처
+## 구조
 
-기능 단위 `term`, `news`, `mapping`, `popular`, `global` 패키지 안에서 API → Application
-→ Domain/Infrastructure 방향을 유지합니다. 외부 뉴스와 Redis는 Application Port 뒤의
-Adapter로 연결하며, Application·Domain은 RedisTemplate과 Micrometer 타입에 직접
-의존하지 않습니다. API는 JPA Entity를 반환하지 않습니다.
+기능 단위로 `term`, `news`, `mapping`, `popular`, `global` 패키지를 나누고 API → Application → Domain / Infrastructure 방향으로 의존하도록 구성했다.
 
-## 빠른 시작
+외부 뉴스 API와 Redis는 Application Port 뒤의 Adapter로 연결했다. Application과 Domain 계층이 특정 Provider나 Redis 구현에 직접 의존하지 않도록 하고, API에서도 JPA Entity를 그대로 반환하지 않는다.
 
-필수 도구는 Java 17, 실행 중인 Docker와 Docker Compose plugin입니다.
-
-```bash
-git clone <repository-url> econ-pulse
-cd econ-pulse
-cp .env.example .env
-./scripts/run-local.sh
+```text
+Client
+  |
+  v
+API
+  |
+  v
+Application
+  |
+  +--------------------+
+  |                    |
+  v                    v
+Domain              Port
+                       |
+                +------+------+
+                |             |
+                v             v
+              MySQL         Adapter
+                              |
+                      +-------+-------+
+                      |               |
+                      v               v
+                    Redis        News Provider
 ```
 
-`.env.example`에는 로컬 placeholder만 있으며 실제 Naver 자격 증명은 필요하지 않습니다.
-`run-local.sh`는 MySQL·Redis health를 기다린 뒤 local profile 애플리케이션을 foreground로
-실행합니다. `Ctrl-C`로 애플리케이션을 종료하고 인프라는 volume을 보존해 종료합니다.
+## 개발하면서 해결한 문제
 
-```bash
-docker compose down
+### 1. 외부 뉴스 Provider에 애플리케이션 로직이 직접 의존하지 않도록 분리
+
+뉴스 수집 기능이 특정 외부 API 구현과 직접 연결되면 Provider를 변경하거나 테스트할 때 관련 로직까지 함께 수정해야 하는 문제가 있다.
+
+이를 줄이기 위해 뉴스 조회를 `NewsProvider` 인터페이스 뒤로 분리하고, 실제 Naver Provider와 테스트용 Fake Provider를 각각 Adapter로 구현했다.
+
+Application 계층에서는 어떤 외부 API를 사용하는지 알 필요 없이 동일한 인터페이스를 통해 뉴스를 요청한다. 외부 Provider 없이도 Fake Adapter를 사용해 뉴스 수집과 용어 매핑 흐름을 검증할 수 있도록 했다.
+
+### 2. 같은 뉴스를 반복해서 수집할 때 중복 데이터가 생기는 문제
+
+뉴스 API를 반복 호출하면 이미 저장된 기사가 다시 수집될 수 있다. 단순히 뉴스 제목만 비교하면 제목 수정이나 동일 제목 기사 때문에 안정적으로 중복을 판단하기 어렵다.
+
+뉴스 원문 URL을 기준으로 hash를 생성하고 이를 이용해 동일한 뉴스가 반복 저장되지 않도록 했다.
+
+용어와 뉴스의 자동 매핑 역시 같은 조합이 반복 생성되지 않도록 멱등하게 처리했다. 같은 수집 작업을 다시 실행해도 기존 데이터를 중복 생성하지 않는다.
+
+### 3. 뉴스 조회 때마다 외부 API를 호출하는 문제
+
+사용자가 같은 경제용어의 관련 뉴스를 반복 조회할 때마다 외부 Provider를 호출하면 응답 시간이 외부 API 상태에 영향을 받고 불필요한 호출도 늘어난다.
+
+이를 줄이기 위해 용어별 뉴스 조회에 read-through 방식의 캐시 흐름을 구성했다.
+
+```text
+관련 뉴스 요청
+      |
+      v
+동기화 상태 확인
+      |
+   +--+--+
+   |     |
+ fresh  miss / expired
+   |     |
+   v     v
+ DB 반환  Provider 조회
+            |
+            v
+       뉴스 저장 / 매핑
+            |
+            v
+          DB 반환
 ```
 
-## 부하 테스트 샘플 데이터
+같은 용어에 대해 최근에 성공적으로 동기화된 결과가 있으면 DB의 기존 매핑 뉴스를 반환하고, TTL이 만료된 경우에만 Provider에서 새 뉴스를 가져온다.
 
-MySQL과 Redis가 실행 중인 로컬 환경에서 다음 명령을 실행합니다.
+기본 TTL은 30분이며, 검색 결과가 0건인 경우도 정상적인 동기화 결과로 기록해 같은 요청이 반복해서 Provider를 호출하지 않도록 했다.
+
+### 4. 외부 Provider나 Redis 장애가 전체 조회 실패로 이어지는 문제
+
+외부 서비스 장애가 발생했다고 해서 이미 저장된 뉴스까지 조회할 수 없게 되는 것은 적절하지 않다고 판단했다.
+
+Provider 호출에 실패했을 때 기존에 저장된 뉴스가 있으면 stale 데이터라도 반환하고, 기존 데이터가 없으면 빈 결과를 반환하도록 했다.
+
+인기 용어 조회와 일반 용어 조회의 장애 범위도 분리했다. Redis에 조회 기록을 남기는 작업이 실패하더라도 일반 용어 상세 조회는 계속 동작하도록 fail-open으로 처리했다.
+
+반면 인기 순위 자체를 조회할 때 Redis를 사용할 수 없는 경우에는 정상 결과처럼 응답하지 않고 오류를 구분해 반환한다.
+
+### 5. 로컬 환경에서는 되지만 빈 환경에서 재현되지 않는 문제 방지
+
+개발 중 사용하던 DB volume이나 기존 데이터가 남아 있으면 새 환경에서도 서비스가 정상적으로 시작되는지 확인하기 어렵다.
+
+이를 확인하기 위해 별도 Docker Compose project와 임시 저장소를 사용하는 검증 스크립트를 만들었다.
+
+클린 환경에서 다음 흐름을 순서대로 확인한다.
+
+- 빈 MySQL에 Flyway migration 적용
+- 애플리케이션 시작 및 readiness 확인
+- Fake Provider를 통한 뉴스 수집
+- 뉴스 자동 매핑
+- 용어별 관련 뉴스 조회
+- 상세 조회와 인기 순위 반영
+- 애플리케이션 재시작
+- 임시 환경 정리
+
+기존 개발용 volume과 분리된 환경에서 실행해 이전 데이터에 의존하지 않는지도 확인한다.
+
+## 테스트와 품질 확인
+
+테스트에서는 외부 서비스와 DB를 단순 Mock으로만 대체하지 않고 실제 동작 조건에 가까운 환경도 함께 검증한다.
+
+- MySQL / Redis Testcontainers
+- 외부 HTTP 통신 MockWebServer
+- JUnit 5
+- ArchUnit 계층 의존성 검사
+- Checkstyle
+- JaCoCo
+- GitHub Actions CI
+
+전체 검증은 다음 명령으로 실행한다.
+
+```bash
+./scripts/check.sh
+```
+
+CI에서도 같은 테스트와 품질 검사를 실행한다.
+
+## 부하 테스트용 데이터
+
+로컬에서 데이터 양이 늘어난 상황을 확인할 수 있도록 샘플 데이터를 생성하는 스크립트를 두었다.
+
+현재 생성 범위는 다음과 같다.
+
+- 경제용어 1,000건
+- 뉴스 3,000건
+- 용어별 관련 뉴스 2~5건
+- Redis 일간 인기 점수
+
+고정된 용어명, URL과 매핑 조합을 사용해 스크립트를 다시 실행해도 기존 데이터가 중복 생성되지 않도록 했다.
 
 ```bash
 ./scripts/seed-load-test-data.sh
 ```
 
-이 스크립트는 `local` 프로필과 명시적 opt-in 설정으로만 실행되며, 생성이 끝나면
-애플리케이션을 종료합니다. 경제용어 1,000건(설명·별칭·ACTIVE 상태), 뉴스 3,000건,
-용어별 관련 뉴스 2~5건과 UTC 오늘의 Redis 인기 점수를 생성합니다. 고정된 용어명,
-원문 URL, 매핑 조합과 Redis member를 사용하므로 재실행 시 기존 데이터는 중복 생성하지
-않으며 기존 Redis 점수도 덮어쓰지 않습니다. 실행 로그에는 전체 용어·뉴스·매핑과 오늘
-인기 점수 member의 생성 전후 건수가 출력됩니다.
+## 실행
 
-직접 실행할 때도 `dev` 또는 `local` 프로필에서만 Bean이 활성화됩니다.
+Java 17과 Docker, Docker Compose가 필요하다.
 
 ```bash
-./gradlew bootRun --args='--spring.profiles.active=dev --econpulse.load-test-data.enabled=true'
+git clone <repository-url> econ-pulse
+cd econ-pulse
+
+cp .env.example .env
+./scripts/run-local.sh
 ```
 
-## Health 확인
+애플리케이션 실행 후 health 상태는 다음 endpoint에서 확인할 수 있다.
 
-```bash
-curl -i http://localhost:8080/actuator/health
-curl -i http://localhost:8080/actuator/health/liveness
-curl -i http://localhost:8080/actuator/health/readiness
+```text
+GET /actuator/health
+GET /actuator/health/liveness
+GET /actuator/health/readiness
 ```
 
-Readiness는 MySQL과 Redis를 포함하고 Naver는 포함하지 않습니다. 공개 Actuator endpoint는
-`health`, `info`뿐이며 `/actuator/metrics`와 `/actuator/prometheus`는 노출하지 않습니다.
+Readiness에는 MySQL과 Redis 상태를 포함하고 외부 뉴스 Provider 상태는 포함하지 않는다.
 
-## 관련 뉴스 read-through 캐시
+## 프로젝트 문서
 
-`GET /api/v1/terms/{termId}/news`는 ACTIVE 용어와 용어별 동기화 상태를 먼저 확인합니다.
-같은 용어명으로 성공한 동기화가 TTL 안이면 DB 매핑 뉴스만 반환하고, miss 또는 만료이면
-현재 용어명을 `NewsProvider` 검색어로 사용해 수집·멱등 저장·해당 용어 자동 매핑 후 DB를
-다시 조회합니다. 기본 TTL은 30분이며 `ECONPULSE_NEWS_CACHE_TTL` 또는
-`econpulse.news.cache-ttl`로 설정합니다. 0건도 성공 상태로 캐시됩니다.
+세부 설계와 운영 기준은 별도 문서로 관리한다.
 
-Provider 실패 시 기존 매핑은 stale cache로 반환하고 없으면 빈 페이지를 반환합니다.
-내부 수집·자동 매핑 API는 이 공개 기본 흐름의 선행 조건이 아니라 운영자 강제 동기화와
-재처리용입니다. 같은 인스턴스의 동일 용어 동시 miss는 JVM 용어별 잠금으로 합치지만,
-여러 애플리케이션 인스턴스 사이의 중복 Provider 호출까지 막는 분산 락은 제공하지 않으며,
-잠금 레지스트리는 프로세스가 조회한 용어 수만큼 유지됩니다.
+- `01-product-requirements.md` — 기능 요구사항
+- `02-domain-model.md` — 도메인 모델
+- `03-api-spec.md` — API 명세
+- `04-db-schema.md` — DB·Redis 구조
+- `06-news-provider-adapter-contract.md` — 외부 뉴스 Provider 계약
+- `07-term-news-matching-policy.md` — 용어·뉴스 매핑 기준
+- `09-operational-health.md` — Health 기준
+- `10-operational-logging.md` — 로그 정책
+- `12-database-performance.md` — DB 성능 점검
+- `13-continuous-integration.md` — CI 구성
+- `14-local-and-operational-runbook.md` — 실행 및 운영 방법
+- `15-backlog.md` — 후속 개선 항목
 
-## Smoke test와 클린 재현
+## 현재 상태
 
-기존 개발 volume을 건드리지 않는 권장 검증은 다음과 같습니다.
+경제용어 조회, 뉴스 수집·매핑, Redis 인기 순위, read-through 캐시, 운영 상태 확인과 자동 테스트까지 구현했다.
 
-```bash
-./scripts/verify-clean-environment.sh
-```
-
-별도 Compose project·포트와 임시 저장소 복사본에서 빈 MySQL Flyway migration,
-애플리케이션 readiness, Fake 뉴스 수집, 자동 매핑·관련 뉴스, 상세 조회·인기 순위,
-재기동과 cleanup을 검증합니다. 쓰기 smoke를 공유 DB나 운영 서버에 실행하지 마십시오.
-
-## 전체 검증
-
-```bash
-bash -n scripts/*.sh
-docker compose config
-./scripts/check.sh
-git diff --check
-```
-
-`check.sh`는 Gradle test, Checkstyle, JaCoCo, ArchUnit과 MySQL·Redis Testcontainers 테스트를
-포함합니다. CI는 main push, 모든 pull request와 수동 실행에서 같은 품질 기준을 검증하며
-main push 기준 실제 성공을 확인했습니다.
-
-## 문서
-
-- [제품 요구사항](docs/01-product-requirements.md)
-- [도메인 모델](docs/02-domain-model.md)
-- [API 계약](docs/03-api-spec.md)
-- [DB·Redis 스키마](docs/04-db-schema.md)
-- [Phase별 개발 계획](docs/05-development-plan.md)
-- [뉴스 Provider 계약](docs/06-news-provider-adapter-contract.md)
-- [용어-뉴스 매칭 정책](docs/07-term-news-matching-policy.md)
-- [인기 용어 정책](docs/08-popular-term-policy.md)
-- [운영 Health](docs/09-operational-health.md)
-- [운영 로깅](docs/10-operational-logging.md)
-- [운영 메트릭](docs/11-operational-metrics.md)
-- [DB 성능 분석](docs/12-database-performance.md)
-- [CI 운영](docs/13-continuous-integration.md)
-- [로컬·운영 실행 Runbook](docs/14-local-and-operational-runbook.md)
-- [후속 Backlog](docs/15-backlog.md)
-
-## 완료 상태와 backlog
-
-Phase 0부터 Phase 5까지 완료했습니다. 완료 범위는 백엔드 MVP, 핵심 운영 관측,
-자동 테스트·CI, DB 성능 점검과 로컬 클린 재현입니다. PopularTermSnapshot, 스케줄러,
-실제 Naver credential smoke, Prometheus·Grafana, 이미지 배포·CD와 Kubernetes 등은
-[후속 Backlog](docs/15-backlog.md)에 분리했습니다.
+현재 저장소의 범위는 백엔드 MVP와 로컬 환경에서의 운영 검증까지이며, 실제 배포 환경 구성과 Prometheus·Grafana, CD, Kubernetes 등은 후속 작업으로 분리해 두었다.

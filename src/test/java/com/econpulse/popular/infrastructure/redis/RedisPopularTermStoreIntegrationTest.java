@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.econpulse.popular.application.PopularTermScore;
 import com.econpulse.popular.application.port.PopularTermStoreException;
+import com.econpulse.support.AbstractRedisContainerTest;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,21 +21,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers(disabledWithoutDocker = true)
-class RedisPopularTermStoreIntegrationTest {
+class RedisPopularTermStoreIntegrationTest extends AbstractRedisContainerTest {
 
     private static final LocalDate DATE = LocalDate.parse("2026-07-16");
     private static final LocalDate NEXT_DATE = LocalDate.parse("2026-07-17");
     private static final String PREFIX = "econpulse:test:popular-terms";
-
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-            .withExposedPorts(6379);
 
     private static LettuceConnectionFactory connectionFactory;
     private static StringRedisTemplate redisTemplate;
@@ -43,7 +35,7 @@ class RedisPopularTermStoreIntegrationTest {
 
     @BeforeAll
     static void setUpRedis() {
-        connectionFactory = new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
+        connectionFactory = new LettuceConnectionFactory(redisHost(), redisPort());
         connectionFactory.afterPropertiesSet();
         connectionFactory.start();
         redisTemplate = new StringRedisTemplate(connectionFactory);

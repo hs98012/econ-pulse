@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 
 import com.econpulse.popular.application.PopularTermService;
 import com.econpulse.popular.application.port.PopularTermStore;
+import com.econpulse.popular.infrastructure.config.ViewerKeyConfig;
+import com.econpulse.support.AbstractIntegrationTest;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -19,12 +21,16 @@ class PopularTermSpringContextTest {
                     TestConfig.class,
                     PopularTermRedisConfig.class,
                     RedisPopularTermStore.class,
+                    RedisTermViewDeduplicator.class,
+                    ViewerKeyConfig.class,
                     PopularTermService.class
             )
             .withPropertyValues(
                     "econpulse.popular-terms.key-prefix=econpulse:test:popular-terms",
                     "econpulse.popular-terms.retention=7d",
-                    "econpulse.popular-terms.max-query-size=100"
+                    "econpulse.popular-terms.max-query-size=100",
+                    "econpulse.popular-terms.view-dedup-window=30m",
+                    "econpulse.popular-terms.viewer-key.secret=" + AbstractIntegrationTest.randomBase64Secret()
             );
 
     @Test

@@ -45,6 +45,10 @@ cp .env.example .env
 ```
 
 `.env.example`에는 로컬 placeholder만 있으며 실제 Naver 자격 증명은 필요하지 않습니다.
+인기 용어 중복 조회 판단용 HMAC 비밀키 `ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET`은
+로컬에서 비워 두면 실행 스크립트가 실행마다 임시 키를 만들어 줍니다. 스크립트 없이 실행하거나
+운영 환경에서는 `openssl rand -base64 32`로 만든 값을 직접 주입해야 하며, 없거나 32바이트
+미만이면 애플리케이션이 기동하지 않습니다.
 `run-local.sh`는 MySQL·Redis health를 기다린 뒤 local profile 애플리케이션을 foreground로
 실행합니다. `Ctrl-C`로 애플리케이션을 종료하고 인프라는 volume을 보존해 종료합니다.
 

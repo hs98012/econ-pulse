@@ -40,7 +40,12 @@ class RedisPopularTermStoreIntegrationTest extends AbstractRedisContainerTest {
         connectionFactory.start();
         redisTemplate = new StringRedisTemplate(connectionFactory);
         redisTemplate.afterPropertiesSet();
-        PopularTermProperties properties = new PopularTermProperties(PREFIX, Duration.ofDays(7), 100);
+        PopularTermProperties properties = new PopularTermProperties(
+                PREFIX,
+                Duration.ofDays(7),
+                100,
+                Duration.ofMinutes(30)
+        );
         redisKey = new PopularTermRedisKey(PREFIX);
         store = new RedisPopularTermStore(redisTemplate, redisKey, properties);
     }

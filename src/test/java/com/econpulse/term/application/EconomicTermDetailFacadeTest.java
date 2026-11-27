@@ -12,7 +12,14 @@ import static org.mockito.Mockito.when;
 import com.econpulse.popular.application.PopularTermService;
 import com.econpulse.popular.application.PopularTermMetrics;
 import com.econpulse.popular.application.RecordTermSearchCommand;
+import com.econpulse.popular.application.ViewerKeyHasher;
+import com.econpulse.popular.application.port.PopularTermStore;
 import com.econpulse.popular.application.port.PopularTermStoreException;
+import com.econpulse.popular.infrastructure.redis.PopularTermProperties;
+import com.econpulse.popular.infrastructure.redis.PopularTermRedisKey;
+import com.econpulse.popular.infrastructure.redis.RedisTermViewDeduplicator;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -21,9 +28,13 @@ import org.mockito.InOrder;
 import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 @ExtendWith(OutputCaptureExtension.class)
 class EconomicTermDetailFacadeTest {
+
+    private static final String CLIENT_IP = "203.0.113.10";
 
     private final EconomicTermService termService = mock(EconomicTermService.class);
     private final PopularTermService popularTermService = mock(PopularTermService.class);
@@ -39,11 +50,11 @@ class EconomicTermDetailFacadeTest {
         EconomicTermDetailResult detail = detail(7L);
         when(termService.findById(7L)).thenReturn(detail);
 
-        assertThat(facade.findByIdAndRecordView(7L)).isSameAs(detail);
+        assertThat(facade.findByIdAndRecordView(7L, CLIENT_IP)).isSameAs(detail);
 
         InOrder order = inOrder(termService, popularTermService);
         order.verify(termService).findById(7L);
-        order.verify(popularTermService).recordSearch(new RecordTermSearchCommand(7L));
+        order.verify(popularTermService).recordSearch(new RecordTermSearchCommand(7L, CLIENT_IP));
         order.verifyNoMoreInteractions();
         verify(metrics).recordSucceeded();
     }
@@ -52,10 +63,10 @@ class EconomicTermDetailFacadeTest {
     void repeatedDetailRequestsAreRecordedOncePerRequest() {
         when(termService.findById(7L)).thenReturn(detail(7L));
 
-        facade.findByIdAndRecordView(7L);
-        facade.findByIdAndRecordView(7L);
+        facade.findByIdAndRecordView(7L, CLIENT_IP);
+        facade.findByIdAndRecordView(7L, CLIENT_IP);
 
-        verify(popularTermService, times(2)).recordSearch(new RecordTermSearchCommand(7L));
+        verify(popularTermService, times(2)).recordSearch(new RecordTermSearchCommand(7L, CLIENT_IP));
     }
 
     @Test
@@ -63,7 +74,7 @@ class EconomicTermDetailFacadeTest {
         TermNotFoundException failure = new TermNotFoundException();
         when(termService.findById(99L)).thenThrow(failure);
 
-        assertThatThrownBy(() -> facade.findByIdAndRecordView(99L)).isSameAs(failure);
+        assertThatThrownBy(() -> facade.findByIdAndRecordView(99L, CLIENT_IP)).isSameAs(failure);
 
         verifyNoInteractions(popularTermService);
         verifyNoInteractions(metrics);
@@ -76,11 +87,11 @@ class EconomicTermDetailFacadeTest {
         org.mockito.Mockito.doThrow(new PopularTermStoreException(
                 PopularTermStoreException.Reason.UNAVAILABLE,
                 "RedisCommandTimeoutException redis://secret-host:6379"
-        )).when(popularTermService).recordSearch(new RecordTermSearchCommand(7L));
+        )).when(popularTermService).recordSearch(new RecordTermSearchCommand(7L, CLIENT_IP));
 
         MDC.put("requestId", "redis-failure-request-1234");
         try {
-            assertThat(facade.findByIdAndRecordView(7L)).isSameAs(detail);
+            assertThat(facade.findByIdAndRecordView(7L, CLIENT_IP)).isSameAs(detail);
         } finally {
             MDC.remove("requestId");
         }
@@ -93,6 +104,36 @@ class EconomicTermDetailFacadeTest {
     }
 
     @Test
+    void redisFailureDuringViewDeduplicationKeepsDetailSuccessfulWithoutIncrement() {
+        EconomicTermDetailResult detail = detail(7L);
+        when(termService.findById(7L)).thenReturn(detail);
+        StringRedisTemplate failingRedis = mock(StringRedisTemplate.class);
+        when(failingRedis.opsForValue())
+                .thenThrow(new RedisConnectionFailureException("redis://secret-host:6379"));
+        PopularTermStore store = mock(PopularTermStore.class);
+        RedisTermViewDeduplicator deduplicator = new RedisTermViewDeduplicator(
+                failingRedis,
+                new PopularTermRedisKey("test"),
+                new PopularTermProperties("test", Duration.ofDays(7), 100, Duration.ofMinutes(30))
+        );
+        EconomicTermDetailFacade failOpenFacade = new EconomicTermDetailFacade(
+                termService,
+                new PopularTermService(
+                        store,
+                        deduplicator,
+                        new ViewerKeyHasher(new byte[ViewerKeyHasher.MIN_SECRET_BYTES]),
+                        Clock.systemUTC()
+                ),
+                metrics
+        );
+
+        assertThat(failOpenFacade.findByIdAndRecordView(7L, CLIENT_IP)).isSameAs(detail);
+
+        verifyNoInteractions(store);
+        verify(metrics).recordUnavailable();
+    }
+
+    @Test
     void invalidStoreDataAndUnexpectedRuntimeFailuresAreNotHidden() {
         when(termService.findById(7L)).thenReturn(detail(7L));
         PopularTermStoreException invalidData = new PopularTermStoreException(
@@ -100,16 +141,16 @@ class EconomicTermDetailFacadeTest {
                 "invalid data"
         );
         org.mockito.Mockito.doThrow(invalidData)
-                .when(popularTermService).recordSearch(new RecordTermSearchCommand(7L));
+                .when(popularTermService).recordSearch(new RecordTermSearchCommand(7L, CLIENT_IP));
 
-        assertThatThrownBy(() -> facade.findByIdAndRecordView(7L)).isSameAs(invalidData);
+        assertThatThrownBy(() -> facade.findByIdAndRecordView(7L, CLIENT_IP)).isSameAs(invalidData);
 
         RuntimeException unexpected = new RuntimeException("programming error");
         org.mockito.Mockito.doThrow(unexpected)
-                .when(popularTermService).recordSearch(new RecordTermSearchCommand(8L));
+                .when(popularTermService).recordSearch(new RecordTermSearchCommand(8L, CLIENT_IP));
         when(termService.findById(8L)).thenReturn(detail(8L));
 
-        assertThatThrownBy(() -> facade.findByIdAndRecordView(8L)).isSameAs(unexpected);
+        assertThatThrownBy(() -> facade.findByIdAndRecordView(8L, CLIENT_IP)).isSameAs(unexpected);
         verifyNoInteractions(metrics);
     }
 

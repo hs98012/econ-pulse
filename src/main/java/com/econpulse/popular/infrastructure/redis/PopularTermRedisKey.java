@@ -17,4 +17,9 @@ public final class PopularTermRedisKey {
     public String daily(LocalDate date) {
         return prefix + ":" + Objects.requireNonNull(date, "Popular term date must not be null.");
     }
+
+    public String viewed(long economicTermId, String viewerKey) {
+        return prefix + ":viewed:" + economicTermId + ":"
+                + Objects.requireNonNull(viewerKey, "Popular term viewer key must not be null.");
+    }
 }

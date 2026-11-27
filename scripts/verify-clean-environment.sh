@@ -72,6 +72,9 @@ export ECONPULSE_NEWS_PROVIDER_TYPE=fake
 export ECONPULSE_INTERNAL_NEWS_SYNC_ENABLED=true
 export ECONPULSE_INTERNAL_MAPPING_REBUILD_ENABLED=false
 export ECONPULSE_INTERNAL_TERM_NEWS_MAPPING_ENABLED=true
+# One ephemeral key for the whole run, so the restart check keeps the same viewer keys.
+# shellcheck source=viewer-key-env.sh
+. "$ROOT_DIR/scripts/viewer-key-env.sh"
 export GRADLE_USER_HOME="$TEMP_DIR/gradle-home"
 
 echo "Using isolated Compose project '$PROJECT_NAME' and temporary workspace $WORK_DIR"

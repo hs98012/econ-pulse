@@ -9,6 +9,7 @@ import com.econpulse.term.api.dto.TermSummaryResponse;
 import com.econpulse.term.api.dto.TermUpdateRequest;
 import com.econpulse.term.application.EconomicTermDetailFacade;
 import com.econpulse.term.application.EconomicTermService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.net.URI;
@@ -59,9 +60,12 @@ public class EconomicTermController {
     }
 
     @GetMapping("/{termId}")
-    public ResponseEntity<TermDetailResponse> findById(@PathVariable @Positive Long termId) {
+    public ResponseEntity<TermDetailResponse> findById(
+            @PathVariable @Positive Long termId,
+            HttpServletRequest request
+    ) {
         return ResponseEntity.ok(TermDetailResponse.from(
-                economicTermDetailFacade.findByIdAndRecordView(termId)
+                economicTermDetailFacade.findByIdAndRecordView(termId, request.getRemoteAddr())
         ));
     }
 

@@ -168,6 +168,21 @@ class PopularTermApiIntegrationTest extends AbstractRedisIntegrationTest {
     }
 
     @Test
+    void refreshingDetailFromSameClientInsideWindowCountsOnce() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        EconomicTerm term = termRepository.saveAndFlush(term("기준금리", "기준금리 정의"));
+
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.11");
+
+        org.assertj.core.api.Assertions.assertThat(store.findTop(today, 10)).containsExactly(
+                new PopularTermScore(term.getId(), 2, 1)
+        );
+    }
+
+    @Test
     void equalDetailViewCountsUseExistingTermIdTieBreak() throws Exception {
         EconomicTerm lowerId = termRepository.saveAndFlush(term("GDP", "GDP 정의"));
         EconomicTerm higherId = termRepository.saveAndFlush(term("CPI", "CPI 정의"));
@@ -212,12 +227,20 @@ class PopularTermApiIntegrationTest extends AbstractRedisIntegrationTest {
 
     private void view(long economicTermId, int count) throws Exception {
         for (int index = 0; index < count; index++) {
-            mockMvc.perform(get("/api/v1/terms/{termId}", economicTermId))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.id").value(economicTermId))
-                    .andExpect(jsonPath("$.score").doesNotExist())
-                    .andExpect(jsonPath("$.rank").doesNotExist());
+            viewFrom(economicTermId, "198.51.100." + (index + 1));
         }
+    }
+
+    private void viewFrom(long economicTermId, String remoteAddr) throws Exception {
+        mockMvc.perform(get("/api/v1/terms/{termId}", economicTermId)
+                        .with(request -> {
+                            request.setRemoteAddr(remoteAddr);
+                            return request;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(economicTermId))
+                .andExpect(jsonPath("$.score").doesNotExist())
+                .andExpect(jsonPath("$.rank").doesNotExist());
     }
 
     private EconomicTerm term(String name, String definition) {

@@ -66,13 +66,45 @@ MySQL 전체 목록으로 대체하지 않는다.
 현재 score의 의미는 검색어 제출 횟수가 아니라 ACTIVE 경제용어 공개 상세 조회 성공
 횟수다. `GET /api/v1/terms/{termId}`에서 상세 Application 결과를 만든 다음 요청마다
 `RecordTermSearchCommand`를 한 번 실행한다. 이름은 기존 계약 안정성을 위해 유지한다.
-사용자·세션·IP 중복 제거는 없다.
+
+### 조회 중복 제거
+
+같은 조회자가 같은 용어를 중복 제거 window(기본 30분) 안에 다시 조회하면 score를
+올리지 않는다.
+
+- 식별 기준: 인증·세션이 없으므로 컨트롤러가 `HttpServletRequest#getRemoteAddr()`를
+  전달한다. `X-Forwarded-For`는 신뢰 프록시 설정이 없어 클라이언트가 위조할 수 있으므로
+  사용하지 않는다. Application의 `ViewerKeyHasher`가 IP를 서버 비밀키 기반
+  HMAC-SHA256 hex로 바꾼 viewer key만 Port에 넘기며 원본 IP를 Redis key나 로그에 남기지
+  않는다. 키 없는 SHA-256은 IPv4 전체(약 43억 개)를 대입하면 원본 IP를 역산할 수 있어
+  사용하지 않는다.
+- 비밀키: `econpulse.popular-terms.viewer-key.secret`
+  (`ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET`, Base64, 디코딩 후 32바이트 이상). 기본값이
+  없으며 누락·Base64 오류·32바이트 미만이면 기동에 실패한다. 약한 해시나 공개된 기본 키로
+  조용히 대체하면 역추적 문제가 되살아나므로 fail-fast한다. 설정 객체의 `toString`과 검증
+  메시지는 키 값을 노출하지 않는다.
+- 키 교체: 같은 IP의 viewer key가 바뀌므로 기존 marker는 다시 조회되지 않고 window(기본
+  30분) 안에 만료된다. 교체 직전 window 안에 조회한 사용자가 교체 직후 다시 조회하면 용어당
+  최대 1회 더 집계될 수 있다. 일간 Sorted Set은 용어 ID만 담으므로 영향이 없고 별도
+  마이그레이션이나 이중 키 검증은 두지 않는다.
+- Port: `TermViewDeduplicator.markFirstView(termId, viewerKey)`. 기존 `PopularTermStore`
+  계약은 바꾸지 않는다. true일 때만 `PopularTermStore.increment`를 호출한다.
+- Redis: `SET {prefix}:viewed:{termId}:{viewerKey} 1 NX PX {window}`. key에 날짜를 넣지
+  않으므로 UTC 자정을 걸친 window 안의 재조회도 한 번만 집계한다.
+- 설정: `econpulse.popular-terms.view-dedup-window`
+  (`ECONPULSE_POPULAR_TERMS_VIEW_DEDUP_WINDOW`, 기본 `30m`, 0 이하는 기동 실패).
+- 원자성: marker 생성과 `ZINCRBY`는 하나의 Redis 연산이 아니다. marker 생성 후 증가가
+  실패하면 해당 조회 1건은 집계되지 않는다(과소 집계 허용). 이중 집계는 발생하지 않는다.
+- 한계: NAT·사내망처럼 IP를 공유하는 사용자는 한 명으로 집계된다. 역방향 프록시 뒤에
+  배포하면 신뢰 프록시 설정 후 실제 클라이언트 IP를 넘기도록 바꿔야 한다. 인증이 생기면
+  사용자 ID를 viewer key 원천으로 교체한다.
 
 0 이하·문자열 ID, 미존재·INACTIVE 용어와 상세 결과 생성 실패는 기록하지 않는다.
 목록·검색 `GET /api/v1/terms`, 관련 뉴스, 인기 순위 자체, 뉴스 조회와 내부 API도
 기록하지 않는다.
 
-기록의 `UNAVAILABLE`은 비민감 용어 ID만 포함한 warning 후 fail-open한다. 상세 API는
+기록의 `UNAVAILABLE`은 중복 제거 marker와 score 증가 어느 단계에서 발생해도 비민감 용어
+ID만 포함한 warning 후 fail-open한다. 상세 API는
 200과 기존 DTO를 반환한다. 저장소 손상과 예상하지 못한 RuntimeException은 숨기지 않으며
 재시도나 MySQL fallback은 없다. 인기 순위 조회의 Redis 장애는 기존 503을 유지한다.
 MySQL 읽기와 Redis 기록은 XA·Redis transaction으로 묶지 않으며 동시 증가는 기존

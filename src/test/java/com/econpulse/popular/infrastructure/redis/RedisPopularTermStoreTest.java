@@ -25,7 +25,7 @@ class RedisPopularTermStoreTest {
         RedisPopularTermStore store = new RedisPopularTermStore(
                 template,
                 new PopularTermRedisKey("test"),
-                new PopularTermProperties("test", Duration.ofDays(7), 100)
+                new PopularTermProperties("test", Duration.ofDays(7), 100, Duration.ofMinutes(30))
         );
 
         assertThatThrownBy(() -> store.increment(1L, LocalDate.parse("2026-07-16")))

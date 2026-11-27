@@ -10,22 +10,55 @@ MySQL Snapshot, 과거 조회와 스케줄러는 완료 범위 밖의 운영 개
 ## 저장 계약
 
 - 자료구조: Redis Sorted Set
-- key: `econpulse:popular-terms:{UTC yyyy-MM-dd}`
-- member: 양수 `economicTermId`의 10진 문자열
+- key: `econpulse:popular-terms:v2:{UTC yyyy-MM-dd}`
+- member: `Long.MAX_VALUE - economicTermId`를 19자리로 0패딩한 10진 문자열
+  (`PopularTermRedisMember`, 예: ID 1 → `9223372036854775806`)
 - score: `ZINCRBY`로 증가하는 상세 조회 성공 횟수
 - TTL: 각 증가 성공 후 7일로 갱신
 
 Application의 score는 `long`이다. Adapter는 Redis `Double`이 null, 비유한 값, 음수,
 소수 또는 IEEE-754 최대 안전 정수 `9,007,199,254,740,991` 초과이면
-`INVALID_DATA`로 거부한다. member가 양수 long이 아니어도 같은 손상 상태다.
+`INVALID_DATA`로 거부한다. member가 19자리 ASCII 숫자가 아니거나 양수 ID의 보수가
+아니어도(이전 10진 ID 형식 포함) 같은 손상 상태다. 오류 메시지에는 member 값을 넣지 않는다.
 
 ## 날짜와 순위
 
 기록 날짜는 주입된 UTC `Clock`으로 계산한다. 조회는 명시적인 `LocalDate`와 1~100
-limit을 요구한다. Redis에서는 필요한 limit만 `ZREVRANGE WITHSCORES`로 조회한다.
-가져온 범위 안에서 `score DESC, economicTermId ASC`로 재정렬하고 rank는 1부터
-부여한다. 이는 선택지 B이며 limit 경계 밖의 같은 score 후보까지 전역 tie-break를
-보장하지 않는다.
+limit을 요구한다. Redis에서는 필요한 limit만 `ZREVRANGE WITHSCORES`로 한 번 조회하고
+rank는 1부터 부여한다.
+
+### 결정 P-1: 동점 정렬은 key 전체 기준 (보수 0패딩 고정 폭 member)
+
+순위는 key 전체를 기준으로 `score DESC, economicTermId ASC`이며 limit 경계에 걸린 동점에도
+적용한다(`docs/01-product-requirements.md` 기능 요구사항 6). member가 고정 폭이라 사전순과
+숫자순이 같고, ID의 보수라 그 순서가 뒤집힌다. 따라서 같은 score에서 `ZREVRANGE`가 쓰는
+사전 역순이 곧 ID 오름차순이다. Adapter가 가져온 범위를 같은 기준으로 다시 정렬하는 것은
+결과를 바꾸지 않는 방어 코드다.
+
+이전에는 member가 10진 ID 문자열이라 Redis가 동점을 사전 역순으로 잘랐다. 그래서 limit 1에서
+ID 1과 2가 동점이면 2, 1과 10이 동점이면 10을 반환했다. 9와 10은 우연히 맞았다. 이전 문서는 이를
+"가져온 범위 안에서만 재정렬" 한계로 두었으나 근거를 남기지 않았다.
+
+검토한 대안과 비교:
+
+| | 경계 동점 추가 조회 | 합성 score `count × 2^20 − id` | 보수 0패딩 member (선택) |
+|---|---|---|---|
+| 조회 시 Redis 호출 | 경계 동점이 있으면 2회 | 1회 | 1회 |
+| 기록 시 명령 | 변화 없음 | `ZADD NX`+`ZINCRBY`를 원자적으로 묶어야 함 | 변화 없음 |
+| 동점 후보가 수천 개일 때 | 같은 score 안은 사전순이라 일찍 멈출 수 없어 동점 전체를 매 조회 전송·정렬 | O(log N + limit) | O(log N + limit) |
+| 새 제약 | 없음 | ID 약 104만 미만, 일간 count 2^33 미만 | 없음 (long 전체) |
+| 데이터 전환 | 불필요 | 필요 | 필요 (key v2) |
+
+경계 동점 추가 조회는 데이터 형식을 바꾸지 않는 대신 하루 초반이나 트래픽이 적을 때처럼 score 1
+동점이 많을수록 공개 조회마다 비용이 커진다. 합성 score는 정렬은 Redis에 맡기지만 기록 경로와
+score 검증·복원이 복잡해지고 ID 범위가 제한된다. 보수 0패딩 member는 호출 수와 비용을 현재와 같게
+유지하면서 정렬을 Redis에 맡긴다. 대가는 member 형식 전환과 redis-cli에서 member를 바로 읽기
+어렵다는 점이다(ID = `9223372036854775807 - member`).
+
+전환: 일간 key에 `v2`를 넣어 이전 형식과 섞이지 않게 한다. 이전 key는 읽지 않으며 7일 TTL로
+만료된다. 공개 API는 UTC 오늘 key만 읽으므로 배포 당일 그 시점까지의 점수만 초기화된다.
+구·신 버전이 함께 도는 배포 중에는 점수가 두 key로 나뉘고, 이전 버전으로 롤백하면 v2 기간 점수는
+보이지 않는다. 중복 조회 marker key는 형식이 같아 영향이 없다.
 
 ## 장애와 책임 분리
 
@@ -47,11 +80,14 @@ Snapshot 저장과 스케줄러는 후속 작업이다.
 가져오고 aliases는 초기화하지 않는다. MySQL 반환 순서와 무관하게 Redis 순서를 기준으로
 이름과 정의를 결합한다.
 
+### 결정 P-2: 제외된 용어를 추가 후보로 보충하지 않음
+
 Redis에만 존재하거나 INACTIVE인 ID는 Redis에서 삭제하지 않고 조회 결과에서 제외한다.
-포함된 결과만 기준으로 rank를 1부터 다시 부여하며 score와 동점 순서는 Store 결과를
-유지한다. 선택지 A를 사용해 제외된 수만큼 추가 후보를 조회하지 않으므로 최종 결과가
-요청 limit보다 적을 수 있다. Redis 장애는 기존 예외를 그대로 전달하고 Snapshot이나
-MySQL 전체 목록으로 대체하지 않는다.
+포함된 결과만 기준으로 rank를 1부터 다시 부여하며 score와 동점 순서는 Store 결과(결정 P-1)를
+유지한다. 제외된 수만큼 추가 후보를 조회하지 않으므로 최종 결과가 요청 limit보다 적을 수
+있다. 이 결정은 결정 P-1과 별개이며, 이전 문서에서 두 결정에 함께 쓰던 "선택지 A/B" 표기는
+사용하지 않는다. Redis 장애는 기존 예외를 그대로 전달하고 Snapshot이나 MySQL 전체 목록으로
+대체하지 않는다.
 
 ## 공개 API
 

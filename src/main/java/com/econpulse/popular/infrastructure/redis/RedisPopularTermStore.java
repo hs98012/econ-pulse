@@ -43,7 +43,8 @@ public class RedisPopularTermStore implements PopularTermStore {
         }
         String key = redisKey.daily(date);
         try {
-            Double score = redisTemplate.opsForZSet().incrementScore(key, Long.toString(economicTermId), 1.0);
+            Double score = redisTemplate.opsForZSet()
+                    .incrementScore(key, PopularTermRedisMember.encode(economicTermId), 1.0);
             validateScore(score);
             Boolean expirationSet = redisTemplate.expire(key, properties.retention());
             if (!Boolean.TRUE.equals(expirationSet)) {
@@ -89,19 +90,17 @@ public class RedisPopularTermStore implements PopularTermStore {
         if (member == null) {
             throw invalidData("Popular term member must not be null.");
         }
+        long economicTermId;
         try {
-            long economicTermId = Long.parseLong(member);
-            if (economicTermId <= 0) {
-                throw invalidData("Popular term member must be a positive economic term ID.");
-            }
-            return new ScoredTerm(economicTermId, validateScore(tuple.getScore()));
-        } catch (NumberFormatException exception) {
+            economicTermId = PopularTermRedisMember.decode(member);
+        } catch (IllegalArgumentException exception) {
             throw new PopularTermStoreException(
                     PopularTermStoreException.Reason.INVALID_DATA,
-                    "Popular term member is not a valid economic term ID.",
+                    "Popular term member is not a valid encoded economic term ID.",
                     exception
             );
         }
+        return new ScoredTerm(economicTermId, validateScore(tuple.getScore()));
     }
 
     private long validateScore(Double value) {

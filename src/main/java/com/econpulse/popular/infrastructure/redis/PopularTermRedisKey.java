@@ -5,6 +5,10 @@ import java.util.Objects;
 
 public final class PopularTermRedisKey {
 
+    // v2: members are PopularTermRedisMember encodings. v1 keys held plain decimal IDs; they are
+    // never read and expire through their 7-day TTL.
+    private static final String DAILY_KEY_VERSION = "v2";
+
     private final String prefix;
 
     public PopularTermRedisKey(String prefix) {
@@ -15,7 +19,8 @@ public final class PopularTermRedisKey {
     }
 
     public String daily(LocalDate date) {
-        return prefix + ":" + Objects.requireNonNull(date, "Popular term date must not be null.");
+        return prefix + ":" + DAILY_KEY_VERSION + ":"
+                + Objects.requireNonNull(date, "Popular term date must not be null.");
     }
 
     public String viewed(long economicTermId, String viewerKey) {

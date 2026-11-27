@@ -13,9 +13,9 @@ class PopularTermRedisKeyTest {
     @Test
     void createsIsoDailyKeys() {
         assertThat(key.daily(LocalDate.parse("2026-07-16")))
-                .isEqualTo("econpulse:popular-terms:2026-07-16");
+                .isEqualTo("econpulse:popular-terms:v2:2026-07-16");
         assertThat(key.daily(LocalDate.parse("2026-07-17")))
-                .isEqualTo("econpulse:popular-terms:2026-07-17");
+                .isEqualTo("econpulse:popular-terms:v2:2026-07-17");
     }
 
     @Test

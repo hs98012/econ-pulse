@@ -70,14 +70,22 @@ class RedisPopularTermStoreIntegrationTest extends AbstractRedisContainerTest {
         store.increment(3L, DATE);
         store.increment(3L, NEXT_DATE);
 
+        // IDs 1 and 3 tie at the limit boundary: the lower ID wins (was 3 under v1 members).
         assertThat(store.findTop(DATE, 2)).containsExactly(
                 new PopularTermScore(2L, 2L, 1),
-                new PopularTermScore(3L, 1L, 2)
+                new PopularTermScore(1L, 1L, 2)
         );
         assertThat(store.findTop(NEXT_DATE, 10))
                 .containsExactly(new PopularTermScore(3L, 1L, 1));
         assertThat(store.findTop(LocalDate.parse("2026-07-18"), 10)).isEmpty();
-        assertThat(redisTemplate.opsForZSet().score(redisKey.daily(DATE), "2")).isEqualTo(2.0);
+        assertThat(redisTemplate.opsForZSet().range(redisKey.daily(DATE), 0, -1))
+                .containsExactlyInAnyOrder(
+                        PopularTermRedisMember.encode(1L),
+                        PopularTermRedisMember.encode(2L),
+                        PopularTermRedisMember.encode(3L)
+                );
+        assertThat(redisTemplate.opsForZSet().score(redisKey.daily(DATE), PopularTermRedisMember.encode(2L)))
+                .isEqualTo(2.0);
     }
 
     @Test
@@ -85,6 +93,45 @@ class RedisPopularTermStoreIntegrationTest extends AbstractRedisContainerTest {
         store.increment(1L, DATE);
         store.increment(2L, DATE);
         store.increment(3L, DATE);
+
+        assertThat(store.findTop(DATE, 3)).containsExactly(
+                new PopularTermScore(1L, 1L, 1),
+                new PopularTermScore(2L, 1L, 2),
+                new PopularTermScore(3L, 1L, 3)
+        );
+    }
+
+    // The three tests below assert the global tie-break (score DESC, id ASC) at the limit
+    // boundary. docs/08-popular-term-policy.md (option B) only guarantees it inside the fetched range.
+    @Test
+    void equalScoreSameDigitIdsAtLimitBoundaryReturnLowestId() {
+        store.increment(1L, DATE);
+        store.increment(2L, DATE);
+
+        assertThat(store.findTop(DATE, 1)).containsExactly(new PopularTermScore(1L, 1L, 1));
+    }
+
+    @Test
+    void equalScoreDifferentDigitIdsAtLimitBoundaryReturnLowestId() {
+        store.increment(9L, DATE);
+        store.increment(10L, DATE);
+
+        assertThat(store.findTop(DATE, 1)).containsExactly(new PopularTermScore(9L, 1L, 1));
+    }
+
+    @Test
+    void equalScorePrefixIdsAtLimitBoundaryReturnLowestId() {
+        store.increment(1L, DATE);
+        store.increment(10L, DATE);
+
+        assertThat(store.findTop(DATE, 1)).containsExactly(new PopularTermScore(1L, 1L, 1));
+    }
+
+    @Test
+    void moreEqualScoreCandidatesThanLimitReturnLowestIds() {
+        for (long id = 1L; id <= 5L; id++) {
+            store.increment(id, DATE);
+        }
 
         assertThat(store.findTop(DATE, 3)).containsExactly(
                 new PopularTermScore(1L, 1L, 1),
@@ -112,9 +159,23 @@ class RedisPopularTermStoreIntegrationTest extends AbstractRedisContainerTest {
                 .isEqualTo(PopularTermStoreException.Reason.INVALID_DATA);
 
         redisTemplate.delete(key);
-        redisTemplate.opsForZSet().add(key, "1", 1.5);
+        redisTemplate.opsForZSet().add(key, PopularTermRedisMember.encode(1L), 1.5);
         assertThatThrownBy(() -> store.findTop(DATE, 10))
                 .isInstanceOf(PopularTermStoreException.class)
+                .extracting("reason")
+                .isEqualTo(PopularTermStoreException.Reason.INVALID_DATA);
+    }
+
+    @Test
+    void legacyPlainDecimalMemberIsRejectedAsInvalidDataWithoutEchoingIt() {
+        String key = redisKey.daily(DATE);
+        redisTemplate.opsForZSet().add(key, PopularTermRedisMember.encode(2L), 3.0);
+        redisTemplate.opsForZSet().add(key, "1", 1.0);
+
+        assertThatThrownBy(() -> store.findTop(DATE, 10))
+                .isInstanceOf(PopularTermStoreException.class)
+                .hasMessage("Popular term member is not a valid encoded economic term ID.")
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
                 .extracting("reason")
                 .isEqualTo(PopularTermStoreException.Reason.INVALID_DATA);
     }

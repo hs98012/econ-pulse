@@ -20,7 +20,7 @@ class RedisPopularTermStoreTest {
         @SuppressWarnings("unchecked")
         ZSetOperations<String, String> operations = mock(ZSetOperations.class);
         when(template.opsForZSet()).thenReturn(operations);
-        when(operations.incrementScore("test:2026-07-16", "1", 1.0))
+        when(operations.incrementScore("test:v2:2026-07-16", PopularTermRedisMember.encode(1L), 1.0))
                 .thenThrow(new DataAccessResourceFailureException("redis://secret-host:6379"));
         RedisPopularTermStore store = new RedisPopularTermStore(
                 template,

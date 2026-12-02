@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.econpulse.global.security.SecurityConfig;
 import com.econpulse.news.application.NewsIngestionCommand;
 import com.econpulse.news.application.NewsIngestionResult;
 import com.econpulse.news.application.NewsIngestionService;
@@ -36,7 +37,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(value = NewsSyncController.class, properties = "econpulse.internal.news-sync.enabled=true")
-@Import(NewsProviderExceptionHandler.class)
+@Import({NewsProviderExceptionHandler.class, SecurityConfig.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NewsSyncControllerTest {
 

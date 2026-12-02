@@ -64,4 +64,14 @@ export const bookmarkApi = {
       if (page + 1 >= result.totalPages) return null
     }
   },
+
+  /** 목록 화면의 '저장됨' 표시용. 단어장 전체를 최대 size로 넘기며 모은다. */
+  async listAll(): Promise<Bookmark[]> {
+    const pages: Bookmark[][] = []
+    for (let page = 0; ; page += 1) {
+      const result = await bookmarkApi.list({ page, size: MAX_PAGE_SIZE })
+      pages.push(result.content)
+      if (page + 1 >= result.totalPages) return pages.flat()
+    }
+  },
 }

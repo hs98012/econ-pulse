@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { termApi } from '@/lib/api/endpoints'
 import { isApiError } from '@/lib/api/error-message'
+import { recentTerms } from '@/lib/recent-terms'
 import { BookmarkButton } from './BookmarkButton'
 import { MemoSection } from './MemoSection'
 import { RelatedNewsList } from './RelatedNewsList'
@@ -32,7 +34,7 @@ function TermNotFound() {
       description="삭제되었거나 주소가 잘못된 용어예요."
       action={
         <Button asChild variant="secondary">
-          <Link to="/search">다른 용어 찾기</Link>
+          <Link to="/terms">다른 용어 찾기</Link>
         </Button>
       }
     />
@@ -43,6 +45,16 @@ function TermDetail({ termId }: { termId: number }) {
   // 공개 상세 조회 성공은 인기 점수를 올린다. 캐시를 써서 같은 화면 재방문 시 중복 호출을 줄인다.
   const term = useQuery({ queryKey: ['terms', 'detail', termId], queryFn: () => termApi.detail(termId) })
   const bookmarkState = useTermBookmark(termId)
+  const loadedName = term.data?.name
+  const isNotFound = term.isError && isApiError(term.error, 'TERM_NOT_FOUND')
+
+  useEffect(() => {
+    if (loadedName) recentTerms.record({ id: termId, name: loadedName })
+  }, [termId, loadedName])
+
+  useEffect(() => {
+    if (isNotFound) recentTerms.remove(termId)
+  }, [termId, isNotFound])
 
   if (term.isPending) return <DetailSkeleton />
   if (term.isError) {

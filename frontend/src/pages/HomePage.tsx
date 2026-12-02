@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { termApi } from '@/lib/api/endpoints'
 import type { PopularTerm } from '@/lib/api/types'
+import { RecentTermsSection } from './home/RecentTermsSection'
+import { TodayTermCard } from './home/TodayTermCard'
 
 const POPULAR_LIMIT = 10
 const SKELETON_COUNT = 5
@@ -23,7 +25,7 @@ export function HomePage() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const trimmed = keyword.trim()
-    navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search')
+    navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/terms')
   }
 
   return (
@@ -44,6 +46,9 @@ export function HomePage() {
           </Button>
         </form>
       </section>
+
+      <TodayTermCard />
+      <RecentTermsSection />
 
       <section aria-labelledby="popular-heading">
         <h2 id="popular-heading" className="text-[22px] font-bold text-grey-900">
@@ -78,7 +83,7 @@ function PopularList({ query }: { query: UseQueryResult<PopularTerm[]> }) {
         description="첫 번째로 용어를 찾아보세요."
         action={
           <Button asChild variant="secondary">
-            <Link to="/search">전체 용어 보기</Link>
+            <Link to="/terms">전체 용어 보기</Link>
           </Button>
         }
       />

@@ -25,6 +25,9 @@ export function UserLayout() {
               </Button>
             )}
             <Button asChild variant="ghost" size="sm">
+              <Link to="/terms">전체 용어</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
               <Link to="/me/bookmarks">내 단어장</Link>
             </Button>
             {user ? (

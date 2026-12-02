@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import { Pagination } from '@/components/Pagination'
+import { SAVED_TERMS_KEY } from '@/components/term-list/use-saved-terms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
@@ -36,6 +37,7 @@ export function BookmarksPage() {
       // 페이지의 마지막 항목을 지웠다면 앞 페이지로 이동한다.
       if (bookmarks.data?.content.length === 1 && page > 0) setPage(page - 1)
       void queryClient.invalidateQueries({ queryKey: ['bookmarks', 'list'] })
+      void queryClient.invalidateQueries({ queryKey: SAVED_TERMS_KEY })
     },
   })
 
@@ -59,7 +61,7 @@ export function BookmarksPage() {
             description="용어 상세 화면에서 단어장에 저장할 수 있어요."
             action={
               <Button asChild>
-                <Link to="/search">용어 둘러보기</Link>
+                <Link to="/terms">용어 둘러보기</Link>
               </Button>
             }
           />

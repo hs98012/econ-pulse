@@ -1,7 +1,9 @@
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { AdminLayout } from '@/components/layout/AdminLayout'
 import { UserLayout } from '@/components/layout/UserLayout'
 import { RequireAuth } from '@/components/RequireAuth'
 import { setAuthFailureHandlers } from '@/lib/api/client'
+import { AdminTermsPage } from '@/pages/admin/AdminTermsPage'
 import { BookmarksPage } from '@/pages/BookmarksPage'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { HomePage } from '@/pages/HomePage'
@@ -26,6 +28,19 @@ const router = createBrowserRouter([
         children: [{ path: 'me/bookmarks', element: <BookmarksPage /> }],
       },
       { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  {
+    path: 'admin',
+    element: <RequireAuth role="ADMIN" />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          { index: true, element: <Navigate to="terms" replace /> },
+          { path: 'terms', element: <AdminTermsPage /> },
+        ],
+      },
     ],
   },
 ])

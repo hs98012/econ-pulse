@@ -13,6 +13,7 @@ EconPulse 1.0.0의 백엔드 MVP와 Phase 5 운영 준비 범위는 완료됐다
 - 회원별 단어장 CRUD(`/api/v1/me/bookmarks`)와 본인 소유 범위 제한
 - 401·403 공통 오류 응답
 - 환경 변수 기반 관리자 계정 bootstrap
+- 사용자·관리자 웹 프론트엔드(`frontend/`)
 
 ## 회원·인증 후속
 

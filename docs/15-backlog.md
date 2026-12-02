@@ -5,6 +5,26 @@
 EconPulse 1.0.0의 백엔드 MVP와 Phase 5 운영 준비 범위는 완료됐다. 아래 항목은 완료 범위와
 섞지 않고 별도 제품·운영 결정, 보안 설계와 성능 측정 후 진행한다.
 
+## 완료
+
+- 회원가입·로그인과 JWT access token 인증(HS256, Spring OAuth2 Resource Server)
+- `USER`·`ADMIN` 역할과 관리자 전용 용어 등록·수정·삭제
+- 내 정보 조회(`GET /api/v1/me`)
+- 회원별 단어장 CRUD(`/api/v1/me/bookmarks`)와 본인 소유 범위 제한
+- 401·403 공통 오류 응답
+- 환경 변수 기반 관리자 계정 bootstrap
+
+## 회원·인증 후속
+
+- 운영 내부 API(`/internal/**`) 인증과 네트워크 ACL
+- refresh token과 access token 갱신·폐기 정책
+- 회원 탈퇴
+- 회원 정보(닉네임·비밀번호) 수정
+- 비밀번호 재설정
+- 로그인 시도 rate limiting
+- 관리자 용어 목록용 비활성 용어 조회와 복구, 목록 응답의 수정일 노출
+- 용어별 북마크 여부 조회(현재는 단어장 목록에서 `termId`로 찾음)
+
 ## 제품 확장
 
 - 뉴스별 연결 경제용어 조회
@@ -26,7 +46,6 @@ EconPulse 1.0.0의 백엔드 MVP와 Phase 5 운영 준비 범위는 완료됐다
 - Docker image build·publish
 - CD와 실제 서버·클라우드 배포
 - Kubernetes manifest
-- 운영 내부 API 인증과 네트워크 ACL
 - Dependabot과 CodeQL
 - 비동기 MDC 전파, 분산 추적과 외부 로그 수집
 - 수동 클린 환경 GitHub Actions workflow

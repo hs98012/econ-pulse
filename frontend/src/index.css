@@ -1,0 +1,89 @@
+@import 'tailwindcss';
+
+/*
+ * 디자인 토큰. shadcn/ui 컴포넌트가 읽는 CSS 변수를 토스 웹 톤에 맞춰 재정의한다.
+ * - 포인트 컬러는 --primary 하나(버튼·링크·선택 상태)만 쓰고 나머지는 grey 단계로 처리한다.
+ * - 카드는 그림자 없이 --card 배경으로만 구분하고, 테두리(--border)는 최소한으로 쓴다.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #191f28;
+  --section: #f9fafb;
+  --card: #f9fafb;
+  --card-hover: #f2f4f6;
+  --card-foreground: #191f28;
+  --muted: #f2f4f6;
+  --muted-foreground: #6b7684;
+  --primary: #3182f6;
+  --primary-hover: #1b64da;
+  --primary-soft: #e8f3ff;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f6;
+  --secondary-hover: #e5e8eb;
+  --secondary-foreground: #333d4b;
+  --border: #e5e8eb;
+  --input: #f2f4f6;
+  --ring: #3182f6;
+  --radius: 16px;
+  --radius-control: 12px;
+}
+
+@theme inline {
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo',
+    'Noto Sans KR', sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-section: var(--section);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-grey-50: #f9fafb;
+  --color-grey-100: #f2f4f6;
+  --color-grey-200: #e5e8eb;
+  --color-grey-300: #d1d6db;
+  --color-grey-400: #b0b8c1;
+  --color-grey-500: #8b95a1;
+  --color-grey-600: #6b7684;
+  --color-grey-700: #4e5968;
+  --color-grey-800: #333d4b;
+  --color-grey-900: #191f28;
+
+  --radius-card: var(--radius);
+  --radius-control: var(--radius-control);
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    word-break: keep-all;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

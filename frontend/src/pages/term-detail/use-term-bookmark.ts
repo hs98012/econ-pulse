@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { SAVED_TERMS_KEY } from '@/components/term-list/use-saved-terms'
 import { bookmarkApi } from '@/lib/api/endpoints'
 import { isApiError } from '@/lib/api/error-message'
 import type { Bookmark } from '@/lib/api/types'
@@ -21,6 +22,7 @@ export function useTermBookmark(termId: number) {
   const setBookmark = (value: Bookmark | null) => {
     queryClient.setQueryData(queryKey, value)
     void queryClient.invalidateQueries({ queryKey: BOOKMARK_LIST_KEY })
+    void queryClient.invalidateQueries({ queryKey: SAVED_TERMS_KEY })
   }
 
   const add = useMutation({

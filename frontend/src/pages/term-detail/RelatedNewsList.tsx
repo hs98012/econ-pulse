@@ -39,7 +39,7 @@ export function RelatedNewsList({ termId }: { termId: number }) {
         description="뉴스가 수집되면 여기에 보여 드릴게요."
         action={
           <Button asChild variant="secondary">
-            <Link to="/search">다른 용어 둘러보기</Link>
+            <Link to="/terms">다른 용어 둘러보기</Link>
           </Button>
         }
       />

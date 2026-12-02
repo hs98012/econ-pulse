@@ -41,6 +41,11 @@ class DatabaseIndexIntegrationTest extends AbstractIntegrationTest {
                 "economic_term_id", "news_article_id");
         assertIndex("term_news_mappings", "idx_term_news_mappings_article", false, "news_article_id");
         assertIndexMissing("term_news_mappings", "idx_term_news_mappings_term_article");
+
+        assertIndex("users", "uk_users_email", true, "email");
+        assertIndex("term_bookmarks", "uk_term_bookmarks_user_term", true, "user_id", "economic_term_id");
+        assertIndex("term_bookmarks", "idx_term_bookmarks_user_id", false, "user_id", "id");
+        assertIndex("term_bookmarks", "idx_term_bookmarks_term_id", false, "economic_term_id");
     }
 
     private void assertIndex(String table, String index, boolean unique, String... columns) {

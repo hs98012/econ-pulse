@@ -110,6 +110,46 @@ unique 제약은 최종 동시성 안전장치다. 현재 순차 요청은 멱�
 
 유니크 인덱스는 `(snapshot_at, economic_term_id)`와 `(snapshot_at, rank_position)`에 둔다.
 
+### `users`
+
+Flyway V4에서 추가한다.
+
+| 컬럼 | 타입 | 제약 |
+|---|---|---|
+| `id` | `BIGINT` | PK, AUTO_INCREMENT |
+| `email` | `VARCHAR(255)` | NOT NULL, UNIQUE(`uk_users_email`) |
+| `password_hash` | `VARCHAR(100)` | NOT NULL |
+| `nickname` | `VARCHAR(50)` | NOT NULL |
+| `role` | `VARCHAR(20)` | NOT NULL |
+| `created_at` | `DATETIME(6)` | NOT NULL |
+| `updated_at` | `DATETIME(6)` | NOT NULL |
+
+이메일은 trim·소문자 변환 후 저장하므로 UNIQUE 제약이 대소문자 무시 유일성을 보장한다.
+`password_hash`는 BCrypt 해시이고 평문 비밀번호는 저장하지 않는다. `role`은 `USER` 또는 `ADMIN`이다.
+
+### `term_bookmarks`
+
+Flyway V4에서 추가한다.
+
+| 컬럼 | 타입 | 제약 |
+|---|---|---|
+| `id` | `BIGINT` | PK, AUTO_INCREMENT |
+| `user_id` | `BIGINT` | NOT NULL, FK → `users.id` |
+| `economic_term_id` | `BIGINT` | NOT NULL, FK → `economic_terms.id` |
+| `memo` | `VARCHAR(500)` | NULL |
+| `created_at` | `DATETIME(6)` | NOT NULL |
+| `updated_at` | `DATETIME(6)` | NOT NULL |
+
+인덱스:
+
+| 이름 | 컬럼 | 용도 |
+|---|---|---|
+| `uk_term_bookmarks_user_term` | `(user_id, economic_term_id)` UNIQUE | 같은 용어 중복 추가 방지, 동시 추가의 최종 방어선 |
+| `idx_term_bookmarks_user_id` | `(user_id, id)` | 내 단어장 `id DESC` 페이징 |
+| `idx_term_bookmarks_term_id` | `(economic_term_id)` | 용어 FK 조회 |
+
+용어 삭제는 INACTIVE 전환이므로 FK에 `ON DELETE` 동작을 두지 않고 북마크를 유지한다.
+
 삭제 정책은 뉴스와 용어를 기본적으로 물리 삭제하지 않는 방향으로 설계한다.
 Phase 2 용어 삭제는 `economic_terms.status = INACTIVE`로 처리한다.
 

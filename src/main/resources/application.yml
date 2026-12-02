@@ -30,6 +30,16 @@ spring:
       fail-on-unknown-properties: true
 
 econpulse:
+  security:
+    jwt:
+      # 32바이트 이상. 비어 있으면 실행마다 임시 키를 생성하므로 운영에서는 반드시 설정한다.
+      secret: ${ECONPULSE_JWT_SECRET:}
+      issuer: ${ECONPULSE_JWT_ISSUER:econ-pulse}
+      access-token-ttl: ${ECONPULSE_JWT_ACCESS_TOKEN_TTL:1h}
+    bootstrap-admin:
+      email: ${ECONPULSE_ADMIN_EMAIL:}
+      password: ${ECONPULSE_ADMIN_PASSWORD:}
+      nickname: ${ECONPULSE_ADMIN_NICKNAME:관리자}
   popular-terms:
     key-prefix: ${ECONPULSE_POPULAR_TERMS_KEY_PREFIX:econpulse:popular-terms}
     retention: ${ECONPULSE_POPULAR_TERMS_RETENTION:7d}

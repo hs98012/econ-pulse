@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -27,8 +28,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -68,7 +71,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
 
     @Test
     void postTermsReturns201WithLocationForCreatedTermPath() throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/terms")
+        MvcResult result = mockMvc.perform(post("/api/v1/terms").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new TermCreateRequest("기준금리", "정의", List.of("정책금리")))))
                 .andExpect(status().isCreated())
@@ -86,7 +89,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
 
     @Test
     void invalidCreateRequestReturns400ErrorResponse() throws Exception {
-        mockMvc.perform(post("/api/v1/terms")
+        mockMvc.perform(post("/api/v1/terms").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new TermCreateRequest("", "정의", List.of()))))
                 .andExpect(status().isBadRequest())
@@ -108,7 +111,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
     void duplicateNormalizedNameReturns409ErrorResponse() throws Exception {
         create("GDP", List.of());
 
-        mockMvc.perform(post("/api/v1/terms")
+        mockMvc.perform(post("/api/v1/terms").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new TermCreateRequest("ｇｄｐ", "정의", List.of()))))
                 .andExpect(status().isConflict())
@@ -218,7 +221,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
     void deleteReturns204AndExcludesTermFromDetailListAndSearch() throws Exception {
         long termId = create("GDP", List.of());
 
-        mockMvc.perform(delete("/api/v1/terms/{termId}", termId))
+        mockMvc.perform(delete("/api/v1/terms/{termId}", termId).with(asAdmin()))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/v1/terms/{termId}", termId))
@@ -260,7 +263,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
     void putTermsUpdatesTermAndReturnsUtcTimestamps() throws Exception {
         long termId = create("GDP", List.of("국내총생산"));
 
-        mockMvc.perform(put("/api/v1/terms/{termId}", termId)
+        mockMvc.perform(put("/api/v1/terms/{termId}", termId).with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new TermUpdateRequest("국내총생산", "새 정의", List.of("gdp")))))
                 .andExpect(status().isOk())
@@ -275,7 +278,7 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
     private static final String UTC_INSTANT_PATTERN = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$";
 
     private long create(String name, List<String> aliases) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/terms")
+        MvcResult result = mockMvc.perform(post("/api/v1/terms").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new TermCreateRequest(name, "정의", aliases))))
                 .andExpect(status().isCreated())
@@ -286,5 +289,10 @@ class EconomicTermControllerTest extends AbstractIntegrationTest {
 
     private String json(Object value) throws Exception {
         return objectMapper.writeValueAsString(value);
+    }
+
+    private static RequestPostProcessor asAdmin() {
+        return jwt().jwt(token -> token.subject("1").claim("role", "ADMIN"))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
     }
 }

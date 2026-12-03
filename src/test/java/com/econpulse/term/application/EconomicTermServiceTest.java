@@ -104,6 +104,34 @@ class EconomicTermServiceTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void updatesTermWithUnchangedAliases() {
+        TermDetailResponse created = economicTermService.create(new TermCreateRequest("환율", "정의", List.of("exchange rate")));
+
+        TermDetailResponse updated = economicTermService.update(
+                created.id(),
+                new TermUpdateRequest("환율", "새 정의", List.of("exchange rate"))
+        );
+
+        assertThat(updated.definition()).isEqualTo("새 정의");
+        assertThat(updated.aliases()).containsExactly("exchange rate");
+    }
+
+    @Test
+    void updatesTermKeepingExistingAliasAndAddingNewOne() {
+        TermDetailResponse created = economicTermService.create(new TermCreateRequest("환율", "정의", List.of("exchange rate", "FX")));
+
+        TermDetailResponse updated = economicTermService.update(
+                created.id(),
+                new TermUpdateRequest("환율", "정의", List.of("exchange rate", "원달러 환율"))
+        );
+
+        assertThat(updated.aliases()).containsExactly("exchange rate", "원달러 환율");
+        assertThat(economicTermAliasRepository.findAll())
+                .extracting(alias -> alias.getAlias())
+                .containsExactlyInAnyOrder("exchange rate", "원달러 환율");
+    }
+
+    @Test
     void rejectsDuplicateNameDuringUpdate() {
         TermDetailResponse first = economicTermService.create(new TermCreateRequest("GDP", "정의", List.of()));
         economicTermService.create(new TermCreateRequest("CPI", "정의", List.of()));

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.econpulse.global.api.PageResponse;
+import com.econpulse.global.security.SecurityConfig;
 import com.econpulse.news.api.dto.NewsDetailResponse;
 import com.econpulse.news.api.dto.NewsSummaryResponse;
 import com.econpulse.news.application.NewsNotFoundException;
@@ -27,9 +28,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(NewsController.class)
 class NewsControllerTest {
 

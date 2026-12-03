@@ -16,6 +16,13 @@ public enum ErrorCode {
             HttpStatus.SERVICE_UNAVAILABLE,
             "Popular term service is temporarily unavailable."
     ),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication is required."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "Access is denied."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Email or password is incorrect."),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "Email is already registered."),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User was not found."),
+    BOOKMARK_NOT_FOUND(HttpStatus.NOT_FOUND, "Bookmark was not found."),
+    DUPLICATE_BOOKMARK(HttpStatus.CONFLICT, "Economic term is already bookmarked."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error.");
 
     private final HttpStatus status;

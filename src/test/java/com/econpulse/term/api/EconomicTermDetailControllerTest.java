@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.econpulse.global.api.PageResponse;
+import com.econpulse.global.security.SecurityConfig;
 import com.econpulse.term.application.EconomicTermDetailFacade;
 import com.econpulse.term.application.EconomicTermDetailResult;
 import com.econpulse.term.application.EconomicTermService;
@@ -24,9 +25,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(EconomicTermController.class)
 class EconomicTermDetailControllerTest {
 

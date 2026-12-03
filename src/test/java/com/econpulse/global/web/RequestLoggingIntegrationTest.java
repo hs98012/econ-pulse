@@ -11,6 +11,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.econpulse.global.error.GlobalExceptionHandler;
+import com.econpulse.global.security.SecurityConfig;
 import com.econpulse.term.api.EconomicTermController;
 import com.econpulse.term.application.EconomicTermDetailFacade;
 import com.econpulse.term.application.EconomicTermService;
@@ -22,9 +23,11 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(EconomicTermController.class)
 class RequestLoggingIntegrationTest {
 

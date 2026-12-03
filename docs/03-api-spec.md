@@ -7,6 +7,10 @@
 - 시간: UTC 기반 ISO 8601
 - 페이징 기본값: `page=0`, `size=20`; 최대 `size=100`
 - 검증 오류와 도메인 오류는 공통 오류 형식을 사용한다.
+- 인증: 로그인으로 받은 access token을 `Authorization: Bearer <token>` 헤더로 보낸다.
+  서버는 세션·쿠키를 사용하지 않는다. 인증·인가 규칙은 8절을 따른다.
+- 공개 API에도 형식이 잘못되었거나 만료된 Bearer token을 보내면 `401 UNAUTHORIZED`다.
+  클라이언트는 만료된 token을 보내지 않아야 한다.
 - 모든 HTTP 응답은 `X-Request-Id` 헤더를 포함한다. `[A-Za-z0-9._-]{8,128}` 형식의
   클라이언트 값은 재사용하고, 없거나 잘못된 값은 서버 UUID로 대체한다.
 - 성공·오류 응답 모두 같은 요청 ID를 사용하며 오류 JSON 구조에는 requestId 필드를
@@ -24,13 +28,16 @@
 
 ### Phase 2 구현 완료 API
 
-| Method | Path | 설명 |
-|---|---|---|
-| `POST` | `/api/v1/terms` | 용어 등록 |
-| `GET` | `/api/v1/terms?query=&page=&size=` | 페이징 기반 전체 조회 및 이름·별칭 검색 |
-| `GET` | `/api/v1/terms/{termId}` | 용어 상세 조회 |
-| `PUT` | `/api/v1/terms/{termId}` | 용어 수정 |
-| `DELETE` | `/api/v1/terms/{termId}` | 용어 비활성화 삭제 |
+| Method | Path | 권한 | 설명 |
+|---|---|---|---|
+| `POST` | `/api/v1/terms` | ADMIN | 용어 등록 |
+| `GET` | `/api/v1/terms?query=&page=&size=` | 공개 | 페이징 기반 전체 조회 및 이름·별칭 검색 |
+| `GET` | `/api/v1/terms/{termId}` | 공개 | 용어 상세 조회 |
+| `PUT` | `/api/v1/terms/{termId}` | ADMIN | 용어 수정 |
+| `DELETE` | `/api/v1/terms/{termId}` | ADMIN | 용어 비활성화 삭제 |
+
+용어 쓰기 API는 token이 없거나 유효하지 않으면 `401 UNAUTHORIZED`, `USER` 역할이면
+`403 FORBIDDEN`이다. 권한 검사는 요청 본문 검증보다 먼저 수행한다.
 
 ### Phase 3 구현 완료 API
 
@@ -61,6 +68,22 @@ Phase 4는 상세 조회 성공 기록, Redis 일간 집계와 위 공개 조회
 Snapshot·과거 순위·스케줄러는 공개 API 계약 밖의 운영 개선 backlog다.
 
 내부 API는 외부 공개 대상이 아니며 운영 환경에서 별도 인증 또는 네트워크 제한을 적용한다.
+현재 `/internal/**`에는 JWT 인증을 적용하지 않는다(`docs/15-backlog.md`).
+
+### 회원·단어장 API
+
+| Method | Path | 권한 | 설명 |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/signup` | 공개 | 회원가입(`USER`) |
+| `POST` | `/api/v1/auth/login` | 공개 | 로그인, access token 발급 |
+| `GET` | `/api/v1/me` | USER·ADMIN | 내 정보 |
+| `GET` | `/api/v1/me/bookmarks?page=&size=` | USER·ADMIN | 내 단어장 목록 |
+| `POST` | `/api/v1/me/bookmarks` | USER·ADMIN | 단어장에 용어 추가 |
+| `GET` | `/api/v1/me/bookmarks/{bookmarkId}` | USER·ADMIN | 내 북마크 단건 |
+| `PUT` | `/api/v1/me/bookmarks/{bookmarkId}` | USER·ADMIN | 메모 수정 |
+| `DELETE` | `/api/v1/me/bookmarks/{bookmarkId}` | USER·ADMIN | 북마크 삭제 |
+
+상세 계약은 8절과 9절을 따른다.
 
 ### Phase 5 운영 상태 endpoint
 
@@ -80,7 +103,7 @@ Actuator는 `/api/v1` 응답이나 공통 오류 형식으로 감싸지 않고 �
 - Naver Provider는 readiness에 포함하지 않으며 health 요청이 외부 API를 호출하지 않는다.
 - web exposure는 `health,info`뿐이다. env, beans, configprops, heapdump, threaddump, loggers,
   mappings, scheduledtasks, conditions, metrics와 prometheus는 노출하지 않는다.
-- 별도 management port, Spring Security 인증과 네트워크 ACL은 아직 구현하지 않았다.
+- Actuator endpoint는 익명 접근을 허용한다. 별도 management port와 네트워크 ACL은 아직 구현하지 않았다.
 
 ## 3. 주요 응답 계약
 
@@ -647,3 +670,184 @@ API는 동기 `200 OK` 방식이고 부분 성공 응답을 제공하지 않는�
   "totalPages": 0
 }
 ```
+
+## 8. 인증과 회원
+
+### 인가 규칙
+
+| 대상 | 규칙 |
+|---|---|
+| `POST /api/v1/auth/signup`, `POST /api/v1/auth/login` | 익명 허용 |
+| `/api/v1/me`, `/api/v1/me/**` | `USER` 또는 `ADMIN` |
+| `POST`, `PUT`, `PATCH`, `DELETE` `/api/v1/terms/**` | `ADMIN` |
+| 그 외 `/api/v1/**`, `/actuator/health`, `/actuator/info`, `/internal/**` | 익명 허용 |
+
+- 인증이 필요한데 token이 없거나 서명·issuer·만료 검증에 실패하면 `401 UNAUTHORIZED`다.
+- 인증은 되었지만 역할이 부족하면 `403 FORBIDDEN`이다.
+- 두 응답 모두 공통 오류 형식이며 실패 상세 사유(만료, 서명 오류 등)는 본문에 넣지 않는다.
+
+`401 UNAUTHORIZED`:
+
+```json
+{
+  "code": "UNAUTHORIZED",
+  "message": "Authentication is required.",
+  "timestamp": "2026-12-02T00:00:00Z"
+}
+```
+
+`403 FORBIDDEN`:
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "Access is denied.",
+  "timestamp": "2026-12-02T00:00:00Z"
+}
+```
+
+### Access token
+
+- HS256 JWT. `sub`는 사용자 ID 문자열, `role`은 `USER` 또는 `ADMIN`, `iss`는 설정된 issuer다.
+- 유효 기간은 `ECONPULSE_JWT_ACCESS_TOKEN_TTL`(기본 `1h`)이다. refresh token은 없다.
+- 서명 키는 `ECONPULSE_JWT_SECRET`(32바이트 이상)이다. 비어 있으면 실행마다 임시 키를 만들어
+  재시작 후 기존 token이 모두 무효가 된다.
+
+### 회원가입
+
+`POST /api/v1/auth/signup`
+
+요청:
+
+```json
+{
+  "email": "alice@example.com",
+  "password": "password123",
+  "nickname": "앨리스"
+}
+```
+
+- `email`: 필수, 이메일 형식, 255자 이하. trim·소문자 변환 후 유일해야 한다.
+- `password`: 필수, 8~72자.
+- `nickname`: 필수, 50자 이하. trim 후 저장한다.
+- 응답 `201 Created`, `Location: /api/v1/me`, 본문은 사용자 응답이다. 가입만으로 token을 발급하지 않는다.
+- 이메일 중복은 `409 DUPLICATE_EMAIL`, 검증 실패는 `400 INVALID_REQUEST`다.
+
+사용자 응답:
+
+```json
+{
+  "id": 1,
+  "email": "alice@example.com",
+  "nickname": "앨리스",
+  "role": "USER",
+  "createdAt": "2026-12-02T00:00:00Z"
+}
+```
+
+### 로그인
+
+`POST /api/v1/auth/login`
+
+```json
+{
+  "email": "alice@example.com",
+  "password": "password123"
+}
+```
+
+응답 `200 OK`:
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "user": {
+    "id": 1,
+    "email": "alice@example.com",
+    "nickname": "앨리스",
+    "role": "USER",
+    "createdAt": "2026-12-02T00:00:00Z"
+  }
+}
+```
+
+- `expiresIn`은 초 단위다.
+- 이메일 미존재와 비밀번호 불일치는 모두 `401 INVALID_CREDENTIALS`다.
+
+```json
+{
+  "code": "INVALID_CREDENTIALS",
+  "message": "Email or password is incorrect.",
+  "timestamp": "2026-12-02T00:00:00Z"
+}
+```
+
+### 내 정보
+
+`GET /api/v1/me` → `200 OK`, 사용자 응답. token의 사용자가 더 이상 없으면 `404 USER_NOT_FOUND`다.
+
+## 9. 단어장
+
+모든 단어장 API는 token의 사용자 소유 북마크만 다룬다. 다른 사용자의 북마크 ID는
+존재 여부를 숨기기 위해 `404 BOOKMARK_NOT_FOUND`로 응답한다.
+
+북마크 응답:
+
+```json
+{
+  "id": 5,
+  "termId": 1,
+  "termName": "기준금리",
+  "termDefinition": "중앙은행이 금융시장에 적용하는 기준이 되는 금리",
+  "termActive": true,
+  "memo": "금통위 일정 확인",
+  "createdAt": "2026-12-02T00:00:00Z",
+  "updatedAt": "2026-12-02T00:00:00Z"
+}
+```
+
+- `termActive`는 용어가 `ACTIVE`인지 나타낸다. 용어가 삭제(INACTIVE)되어도 북마크는 남는다.
+- `memo`는 없으면 `null`이다.
+
+### 추가
+
+`POST /api/v1/me/bookmarks`
+
+```json
+{
+  "termId": 1,
+  "memo": "금통위 일정 확인"
+}
+```
+
+- `termId`: 필수, 양수. `memo`: 선택, 500자 이하. trim 후 비어 있으면 `null`로 저장한다.
+- 응답 `201 Created`, `Location: /api/v1/me/bookmarks/{bookmarkId}`, 본문은 북마크 응답이다.
+- 미존재·INACTIVE 용어는 `404 TERM_NOT_FOUND`, 이미 추가한 용어는 `409 DUPLICATE_BOOKMARK`다.
+
+### 목록
+
+`GET /api/v1/me/bookmarks?page=0&size=20`
+
+- page 0 이상, size 1~100. 범위 밖은 `400 INVALID_REQUEST`다.
+- 정렬은 북마크 ID 내림차순(최근 추가 순)이다. INACTIVE 용어의 북마크도 포함한다.
+- 응답은 공통 페이지 형식(`content`, `page`, `size`, `totalElements`, `totalPages`)이다.
+
+### 단건·메모 수정·삭제
+
+- `GET /api/v1/me/bookmarks/{bookmarkId}` → `200 OK`, 북마크 응답
+- `PUT /api/v1/me/bookmarks/{bookmarkId}` 요청 `{"memo": "새 메모"}` → `200 OK`, 북마크 응답.
+  `memo`가 `null`이거나 공백이면 메모를 지운다.
+- `DELETE /api/v1/me/bookmarks/{bookmarkId}` → `204 No Content`
+- 없거나 다른 사용자의 북마크는 `404 BOOKMARK_NOT_FOUND`다.
+
+```json
+{
+  "code": "BOOKMARK_NOT_FOUND",
+  "message": "Bookmark was not found.",
+  "timestamp": "2026-12-02T00:00:00Z"
+}
+```
+
+- 특정 용어의 북마크 여부만 조회하는 API는 없다. 클라이언트는 목록에서 `termId`로 찾는다.

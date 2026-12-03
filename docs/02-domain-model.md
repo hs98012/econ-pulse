@@ -10,7 +10,9 @@ com.econpulse
 ├── news        # NewsArticle 수집, 조회
 ├── mapping     # 용어-뉴스 자동 매핑
 ├── popular     # Redis 순위, 스냅샷
-└── global      # 예외, 설정, 공통 응답
+├── user        # 회원가입, 로그인, 내 정보, 관리자 계정 bootstrap
+├── bookmark    # 회원별 용어 단어장
+└── global      # 예외, 설정, 공통 응답, security(JWT·인가)
 ```
 
 각 기능 패키지는 필요에 따라 `api`, `application`, `domain`, `infrastructure` 하위 패키지를 둔다. 계층 간 호출은 API → application → domain/infrastructure 방향을 따른다.
@@ -61,12 +63,34 @@ Servlet과 Micrometer 구현 타입에서 분리하며 ArchUnit으로 이 경계
 - 규칙: 동일 스냅샷 시점에 순위와 용어가 각각 중복될 수 없다.
 - 책임: Redis 실시간 순위의 시점별 감사·분석 기록을 보존한다.
 
+### User
+
+- 속성: `id`, `email`, `passwordHash`, `nickname`, `role`, `createdAt`, `updatedAt`
+- `role`: `USER`, `ADMIN`
+- 규칙: 이메일은 trim과 소문자 변환 후 저장하며 유일하다. 비밀번호는 BCrypt 해시로만 보관한다.
+  회원가입은 항상 `USER`를 만들고, `ADMIN`은 환경 변수 bootstrap으로만 생성한다.
+- 책임: 로그인 자격 확인과 access token 발급 대상 식별.
+
+### TermBookmark
+
+- 속성: `id`, `userId`, `economicTerm`, `memo`, `createdAt`, `updatedAt`
+- 규칙:
+  - `(userId, economicTermId)` 조합은 유일하다. 같은 용어를 두 번 추가하면 `409 DUPLICATE_BOOKMARK`다.
+  - 추가는 ACTIVE 용어만 가능하다. 미존재·INACTIVE 용어는 `404 TERM_NOT_FOUND`다.
+  - 메모는 500자 이하이며 trim 후 비어 있으면 `null`로 저장한다.
+  - 모든 조회·수정·삭제는 token의 사용자 ID 조건을 함께 건다. 다른 회원의 북마크는
+    존재 여부를 숨기기 위해 403이 아니라 `404 BOOKMARK_NOT_FOUND`로 응답한다.
+  - 용어가 이후 INACTIVE가 되어도 북마크는 유지하며 `termActive=false`로 표시한다.
+- 책임: 회원별 관심 용어와 메모를 보관한다.
+
 ## 3. 관계
 
 - `EconomicTerm` 1:N `TermNewsMapping`
 - `EconomicTerm` 1:N `EconomicTermAlias`
 - `NewsArticle` 1:N `TermNewsMapping`
 - `EconomicTerm` 1:N `PopularTermSnapshot`
+- `User` 1:N `TermBookmark` (`TermBookmark`는 `userId` 값만 보유하고 User 연관관계를 매핑하지 않는다)
+- `EconomicTerm` 1:N `TermBookmark` (`TermBookmark` → `EconomicTerm` 단방향 지연 로딩)
 
 JPA 연관관계는 필요한 방향만 정의하고 컬렉션의 무제한 즉시 로딩을 금지한다. API 조회는 전용 쿼리 또는 DTO 프로젝션으로 N+1 문제를 방지한다.
 
@@ -90,6 +114,14 @@ JPA 연관관계는 필요한 방향만 정의하고 컬렉션의 무제한 즉�
   결합하고 누락·비활성 항목을 제외한 뒤 공개 rank를 다시 부여한다.
 - `PopularTermController`: 오늘의 인기 용어 배열을 공개하며 Query Service에만 의존한다.
 - `PopularTermSnapshotService`: 향후 Redis 순위를 MySQL에 주기적으로 저장할 운영 개선 backlog
+- `AuthService`: 회원가입(이메일 중복 `409 DUPLICATE_EMAIL`), 로그인(`401 INVALID_CREDENTIALS`),
+  사용자 ID 기준 내 정보 조회
+- `AccessTokenIssuer`: application Port. `JwtAccessTokenIssuer`가 `sub=userId`, `role` claim,
+  issuer와 만료 시각을 담은 HS256 JWT를 발급한다.
+- `AdminAccountInitializer`: 관리자 이메일·비밀번호 환경 변수가 모두 있을 때 기동 시 한 번
+  `ADMIN` 계정을 만든다. 같은 이메일이 있으면 아무것도 바꾸지 않는다.
+- `TermBookmarkService`: 사용자 ID로 범위를 제한한 단어장 추가·목록·단건·메모 수정·삭제
+- `SecurityConfig`: stateless JWT Resource Server와 경로별 인가. 401·403은 공통 `ErrorResponse`로 쓴다.
 
 ## 5. 뉴스 제공자 Port 규칙
 

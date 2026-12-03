@@ -41,6 +41,12 @@ econpulse:
   news:
     cache-ttl: ${ECONPULSE_NEWS_CACHE_TTL:30m}
     cache-fetch-size: ${ECONPULSE_NEWS_CACHE_FETCH_SIZE:100}
+    popular-prefetch:
+      enabled: ${ECONPULSE_NEWS_POPULAR_PREFETCH_ENABLED:false}
+      cron: ${ECONPULSE_NEWS_POPULAR_PREFETCH_CRON:0 0 4 * * *}
+      zone: ${ECONPULSE_NEWS_POPULAR_PREFETCH_ZONE:Asia/Seoul}
+      top-size: ${ECONPULSE_NEWS_POPULAR_PREFETCH_TOP_SIZE:50}
+      call-interval: ${ECONPULSE_NEWS_POPULAR_PREFETCH_CALL_INTERVAL:200ms}
     provider:
       type: ${ECONPULSE_NEWS_PROVIDER_TYPE:none}
     naver:

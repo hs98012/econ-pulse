@@ -102,6 +102,33 @@ Provider 실패 시 기존 매핑은 stale cache로 반환하고 없으면 빈 �
 여러 애플리케이션 인스턴스 사이의 중복 Provider 호출까지 막는 분산 락은 제공하지 않으며,
 잠금 레지스트리는 프로세스가 조회한 용어 수만큼 유지됩니다.
 
+## 인기 용어 뉴스 사전 갱신 배치
+
+기본값은 꺼짐입니다. 켜면 매일 `Asia/Seoul` 04:00에 Redis 일간 인기 순위에서 전날(UTC) 상위
+N개(기본 50, 최대 100) 용어를 가져와 용어마다 read-through와 같은 갱신 로직을 호출합니다.
+한 용어가 실패해도 다음 용어를 계속 처리하고, 끝나면 성공·실패·건너뜀(삭제·INACTIVE 용어)
+개수와 실패 termId를 로그로 남깁니다. 전날 순위가 비어 있거나 Redis 조회에 실패하면 아무것도
+호출하지 않습니다. read-through 캐시 동작은 그대로이며 배치는 캐시를 미리 데우는 역할만 합니다.
+
+| 설정 | 환경 변수 | 기본값 |
+| --- | --- | --- |
+| `econpulse.news.popular-prefetch.enabled` | `ECONPULSE_NEWS_POPULAR_PREFETCH_ENABLED` | `false` |
+| `econpulse.news.popular-prefetch.cron` | `ECONPULSE_NEWS_POPULAR_PREFETCH_CRON` | `0 0 4 * * *` |
+| `econpulse.news.popular-prefetch.zone` | `ECONPULSE_NEWS_POPULAR_PREFETCH_ZONE` | `Asia/Seoul` |
+| `econpulse.news.popular-prefetch.top-size` | `ECONPULSE_NEWS_POPULAR_PREFETCH_TOP_SIZE` | `50` |
+| `econpulse.news.popular-prefetch.call-interval` | `ECONPULSE_NEWS_POPULAR_PREFETCH_CALL_INTERVAL` | `200ms` |
+
+한계:
+
+- 여러 인스턴스에서 켜면 인스턴스마다 배치가 실행됩니다. ShedLock 같은 분산 스케줄 잠금은
+  범위 밖이므로 다중 인스턴스 환경에서는 한 인스턴스에서만 켜야 합니다.
+- 배치와 사용자 요청의 read-through가 같은 용어를 동시에 갱신할 수 있습니다. 매핑 저장은
+  멱등이라 데이터는 깨지지 않지만 Provider 호출이 한 번 더 일어날 수 있습니다.
+- 순위 키가 UTC 날짜라서 KST 04:00 실행 시 "전날(UTC)"은 직전에 끝난 UTC 하루(KST 기준
+  전전날 09:00 ~ 전날 09:00)입니다.
+- 실행은 스케줄러 단일 스레드에서 순차 처리되며, 실패한 용어의 재시도는 하지 않고 다음 사용자
+  요청의 read-through에 맡깁니다.
+
 ## Smoke test와 클린 재현
 
 기존 개발 volume을 건드리지 않는 권장 검증은 다음과 같습니다.

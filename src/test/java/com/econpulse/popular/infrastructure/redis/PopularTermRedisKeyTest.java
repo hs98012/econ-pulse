@@ -13,9 +13,15 @@ class PopularTermRedisKeyTest {
     @Test
     void createsIsoDailyKeys() {
         assertThat(key.daily(LocalDate.parse("2026-07-16")))
-                .isEqualTo("econpulse:popular-terms:2026-07-16");
+                .isEqualTo("econpulse:popular-terms:v2:2026-07-16");
         assertThat(key.daily(LocalDate.parse("2026-07-17")))
-                .isEqualTo("econpulse:popular-terms:2026-07-17");
+                .isEqualTo("econpulse:popular-terms:v2:2026-07-17");
+    }
+
+    @Test
+    void createsViewMarkerKeysPerTermAndViewer() {
+        assertThat(key.viewed(7L, "abc123"))
+                .isEqualTo("econpulse:popular-terms:viewed:7:abc123");
     }
 
     @Test
@@ -23,5 +29,6 @@ class PopularTermRedisKeyTest {
         assertThatThrownBy(() -> new PopularTermRedisKey(" "))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> key.daily(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> key.viewed(7L, null)).isInstanceOf(NullPointerException.class);
     }
 }

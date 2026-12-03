@@ -10,6 +10,8 @@ if [[ -f .env ]]; then
   . "$ROOT_DIR/.env"
   set +a
 fi
+# shellcheck source=viewer-key-env.sh
+. "$ROOT_DIR/scripts/viewer-key-env.sh"
 
 if ! command -v java >/dev/null 2>&1; then
   echo "Java 17 is required." >&2

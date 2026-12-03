@@ -31,6 +31,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(EconomicTermController.class)
 class RequestLoggingIntegrationTest {
 
+    private static final String MOCK_MVC_REMOTE_ADDR = "127.0.0.1";
+
     private final MockMvc mockMvc;
     private final ListAppender<ILoggingEvent> requestAppender = new ListAppender<>();
     private final ListAppender<ILoggingEvent> errorAppender = new ListAppender<>();
@@ -66,7 +68,7 @@ class RequestLoggingIntegrationTest {
 
     @Test
     void expected404HasRequestCorrelationWithoutStackTrace() throws Exception {
-        when(detailFacade.findByIdAndRecordView(99L)).thenThrow(new TermNotFoundException());
+        when(detailFacade.findByIdAndRecordView(99L, MOCK_MVC_REMOTE_ADDR)).thenThrow(new TermNotFoundException());
 
         mockMvc.perform(get("/api/v1/terms/99")
                         .header(RequestIdFilter.HEADER_NAME, "not-found-request-1234"))
@@ -83,7 +85,7 @@ class RequestLoggingIntegrationTest {
 
     @Test
     void unexpected500HasOneStackTraceAndCorrelatedCompletion() throws Exception {
-        when(detailFacade.findByIdAndRecordView(7L)).thenThrow(new RuntimeException("internal-secret"));
+        when(detailFacade.findByIdAndRecordView(7L, MOCK_MVC_REMOTE_ADDR)).thenThrow(new RuntimeException("internal-secret"));
 
         mockMvc.perform(get("/api/v1/terms/7")
                         .header(RequestIdFilter.HEADER_NAME, "server-error-request-1234"))

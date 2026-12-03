@@ -128,7 +128,8 @@ Spring Batch와 수집 스케줄러는 완료 범위 밖이며 `docs/15-backlog.
 
 - 완료: Redis 타입과 무관한 `PopularTermStore` Port 및 ID·정수 score·rank 결과 모델
 - 완료: UTC 날짜별 Sorted Set `ZINCRBY`, 제한 조회, 7일 TTL Redis Adapter
-- 완료: 조회 범위 안 score DESC·term ID ASC 동점 정책과 손상 데이터 검증
+- 완료: key 전체 기준 score DESC·term ID ASC 동점 정책(고정 폭 보수 member, v2 key,
+  `docs/08-popular-term-policy.md` 결정 P-1)과 손상 데이터 검증
 - 완료: Redis 장애의 Application Port 예외 변환
 - 완료: 실제 Redis Testcontainers의 날짜 분리·TTL·limit·동시 증가 검증
 - 완료: Redis 순위 ID와 ACTIVE MySQL 용어의 단일 조회 결합, 누락·비활성 제외와 rank 재계산
@@ -136,13 +137,14 @@ Spring Batch와 수집 스케줄러는 완료 범위 밖이며 `docs/15-backlog.
 - 완료: UTC 오늘의 공개 인기 용어 배열 API, limit 검증과 `/popular` 정적 라우팅
 - 완료: Redis 장애의 `503 POPULAR_TERM_STORE_UNAVAILABLE` 공통 오류 변환
 - 완료: Redis·MySQL Testcontainers 공개 API 통합 테스트
-- 완료: 공개 ACTIVE 용어 상세 조회 성공 후 UTC 오늘 score 요청당 1 증가
+- 완료: 공개 ACTIVE 용어 상세 조회 성공 후 UTC 오늘 score 1 증가(같은 클라이언트 IP·용어는
+  중복 제거 window 안에 1회, HMAC viewer key)
 - 완료: 상세 조회 기록 Redis 장애의 warning 및 200 fail-open, 조회 API 장애의 503 분리
 - 완료: 상세 조회 → Redis 기록 → 공개 인기 순위 Redis·MySQL E2E
 - 완료: 목록·검색·관련 뉴스·내부 API 기록 제외 정책
 - 완료: 고정 UTC Clock을 사용하는 상세 조회 → Redis 기록 → 공개 인기 순위 핵심 E2E
 - backlog: `PopularTermSnapshot` 주기 저장, 과거 조회와 스케줄러
-- backlog: 사용자·세션·IP별 중복 제거 정책
+- backlog: 로그인 사용자·세션 기준 중복 제거 정책(클라이언트 IP 기준은 완료)
 
 ### 성공 기준
 

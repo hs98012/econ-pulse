@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.econpulse.popular.application.PopularTermScore;
 import com.econpulse.popular.application.port.PopularTermStore;
 import com.econpulse.popular.infrastructure.redis.PopularTermRedisKey;
-import com.econpulse.support.AbstractIntegrationTest;
+import com.econpulse.support.AbstractRedisIntegrationTest;
 import com.econpulse.term.domain.EconomicTerm;
 import com.econpulse.term.domain.EconomicTermAlias;
 import com.econpulse.term.infrastructure.EconomicTermAliasRepository;
@@ -34,23 +34,14 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers(disabledWithoutDocker = true)
 @Import(PopularTermApiIntegrationTest.FixedClockConfig.class)
-class PopularTermApiIntegrationTest extends AbstractIntegrationTest {
+class PopularTermApiIntegrationTest extends AbstractRedisIntegrationTest {
 
     private static final String PATH = "/api/v1/terms/popular";
     private static final Instant FIXED_NOW = Instant.parse("2026-07-20T08:00:00Z");
-
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-            .withExposedPorts(6379);
 
     private final MockMvc mockMvc;
     private final PopularTermStore store;
@@ -84,8 +75,6 @@ class PopularTermApiIntegrationTest extends AbstractIntegrationTest {
 
     @DynamicPropertySource
     static void redisProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("econpulse.popular-terms.key-prefix", () -> "econpulse:test:popular-api");
     }
 
@@ -179,6 +168,21 @@ class PopularTermApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void refreshingDetailFromSameClientInsideWindowCountsOnce() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        EconomicTerm term = termRepository.saveAndFlush(term("기준금리", "기준금리 정의"));
+
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.10");
+        viewFrom(term.getId(), "203.0.113.11");
+
+        org.assertj.core.api.Assertions.assertThat(store.findTop(today, 10)).containsExactly(
+                new PopularTermScore(term.getId(), 2, 1)
+        );
+    }
+
+    @Test
     void equalDetailViewCountsUseExistingTermIdTieBreak() throws Exception {
         EconomicTerm lowerId = termRepository.saveAndFlush(term("GDP", "GDP 정의"));
         EconomicTerm higherId = termRepository.saveAndFlush(term("CPI", "CPI 정의"));
@@ -223,12 +227,20 @@ class PopularTermApiIntegrationTest extends AbstractIntegrationTest {
 
     private void view(long economicTermId, int count) throws Exception {
         for (int index = 0; index < count; index++) {
-            mockMvc.perform(get("/api/v1/terms/{termId}", economicTermId))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.id").value(economicTermId))
-                    .andExpect(jsonPath("$.score").doesNotExist())
-                    .andExpect(jsonPath("$.rank").doesNotExist());
+            viewFrom(economicTermId, "198.51.100." + (index + 1));
         }
+    }
+
+    private void viewFrom(long economicTermId, String remoteAddr) throws Exception {
+        mockMvc.perform(get("/api/v1/terms/{termId}", economicTermId)
+                        .with(request -> {
+                            request.setRemoteAddr(remoteAddr);
+                            return request;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(economicTermId))
+                .andExpect(jsonPath("$.score").doesNotExist())
+                .andExpect(jsonPath("$.rank").doesNotExist());
     }
 
     private EconomicTerm term(String name, String definition) {

@@ -433,9 +433,12 @@ Redis 장애 응답:
 
 `GET /api/v1/terms/{termId}`의 기존 응답과 오류 계약은 유지한다. 양수 ID의 ACTIVE 용어
 상세 결과 생성이 성공한 뒤 해당 `economicTermId`의 UTC 오늘 Redis score를 1 증가시킨다.
+단 같은 클라이언트 IP(`getRemoteAddr`)가 같은 용어를 `view-dedup-window`(기본 30분) 안에
+다시 조회하면 응답은 동일하게 200이지만 score는 증가하지 않는다. 세부 정책은
+`docs/08-popular-term-policy.md`의 조회 중복 제거를 따른다.
 미존재·INACTIVE 용어, 0 이하·문자열 ID와 상세 결과 생성 오류는 기록하지 않는다.
 
-Redis 기록이 unavailable이면 비민감 용어 ID만 포함한 warning을 남기고 상세 응답은
+중복 제거 marker 또는 score 기록이 Redis unavailable이면 비민감 용어 ID만 포함한 warning을 남기고 상세 응답은
 `200 OK`로 유지한다. 재시도, MySQL 임시 기록과 Snapshot fallback은 없다. 반면
 `GET /api/v1/terms/popular`의 Redis 조회 실패는 계속 503이다.
 

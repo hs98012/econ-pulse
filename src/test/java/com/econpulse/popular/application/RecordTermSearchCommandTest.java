@@ -9,16 +9,24 @@ class RecordTermSearchCommandTest {
 
     @Test
     void acceptsPositiveEconomicTermId() {
-        assertThat(new RecordTermSearchCommand(1L).economicTermId()).isEqualTo(1L);
+        assertThat(new RecordTermSearchCommand(1L, "203.0.113.10").economicTermId()).isEqualTo(1L);
     }
 
     @Test
     void rejectsNullOrNonPositiveEconomicTermId() {
-        assertThatThrownBy(() -> new RecordTermSearchCommand(null))
+        assertThatThrownBy(() -> new RecordTermSearchCommand(null, "203.0.113.10"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RecordTermSearchCommand(0L))
+        assertThatThrownBy(() -> new RecordTermSearchCommand(0L, "203.0.113.10"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RecordTermSearchCommand(-1L))
+        assertThatThrownBy(() -> new RecordTermSearchCommand(-1L, "203.0.113.10"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsNullOrBlankClientIp() {
+        assertThatThrownBy(() -> new RecordTermSearchCommand(1L, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RecordTermSearchCommand(1L, " "))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -31,7 +31,8 @@ EconPulse 1.0.0의 백엔드 MVP와 Phase 5 운영 준비 범위는 완료됐다
 - 뉴스별 연결 경제용어 조회
 - 전체·기간별 뉴스 재매핑
 - 뉴스 수집 후 자동 매핑 orchestration
-- 사용자·세션별 인기 조회 중복 제거
+- 로그인 사용자·세션 기준 인기 조회 중복 제거 (현재는 클라이언트 IP 기준, `docs/08-popular-term-policy.md`)
+- 신뢰 프록시 설정 후 `X-Forwarded-For` 기반 실제 클라이언트 IP 식별
 - 과거 인기 순위 조회
 - 대규모 contains 검색을 위한 prefix/FULLTEXT/전용 검색 대안 검토
 - 큰 offset과 대규모 관련 뉴스의 cursor pagination 검토

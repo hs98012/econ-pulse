@@ -188,6 +188,12 @@ cp .env.example .env
 ./scripts/run-local.sh
 ```
 
+`.env.example`에는 로컬 placeholder만 있으며 실제 Naver 자격 증명은 필요하지 않다.
+인기 용어 중복 조회 판단용 HMAC 비밀키 `ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET`은
+로컬에서 비워 두면 실행 스크립트가 실행마다 임시 키를 만든다. 스크립트 없이 실행하거나
+운영 환경에서는 `openssl rand -base64 32`로 만든 값을 직접 주입해야 하며, 없거나 32바이트
+미만이면 애플리케이션이 기동하지 않는다.
+
 애플리케이션 실행 후 health 상태는 다음 endpoint에서 확인할 수 있다.
 
 ```text
@@ -214,6 +220,33 @@ Readiness에는 MySQL과 Redis 상태를 포함하고 외부 뉴스 Provider 상
 - `13-continuous-integration.md` — CI 구성
 - `14-local-and-operational-runbook.md` — 실행 및 운영 방법
 - `15-backlog.md` — 후속 개선 항목
+
+## 인기 용어 뉴스 사전 갱신 배치
+
+기본값은 꺼짐이다. 켜면 매일 `Asia/Seoul` 04:00에 Redis 일간 인기 순위에서 전날(UTC) 상위
+N개(기본 50, 최대 100) 용어를 가져와 용어마다 read-through와 같은 갱신 로직을 호출한다.
+한 용어가 실패해도 다음 용어를 계속 처리하고, 끝나면 성공·실패·건너뜀(삭제·INACTIVE 용어)
+개수와 실패 termId를 로그로 남긴다. 전날 순위가 비어 있거나 Redis 조회에 실패하면 아무것도
+호출하지 않는다. read-through 캐시 동작은 그대로이며 배치는 캐시를 미리 데우는 역할만 한다.
+
+| 설정 | 환경 변수 | 기본값 |
+| --- | --- | --- |
+| `econpulse.news.popular-prefetch.enabled` | `ECONPULSE_NEWS_POPULAR_PREFETCH_ENABLED` | `false` |
+| `econpulse.news.popular-prefetch.cron` | `ECONPULSE_NEWS_POPULAR_PREFETCH_CRON` | `0 0 4 * * *` |
+| `econpulse.news.popular-prefetch.zone` | `ECONPULSE_NEWS_POPULAR_PREFETCH_ZONE` | `Asia/Seoul` |
+| `econpulse.news.popular-prefetch.top-size` | `ECONPULSE_NEWS_POPULAR_PREFETCH_TOP_SIZE` | `50` |
+| `econpulse.news.popular-prefetch.call-interval` | `ECONPULSE_NEWS_POPULAR_PREFETCH_CALL_INTERVAL` | `200ms` |
+
+한계:
+
+- 여러 인스턴스에서 켜면 인스턴스마다 배치가 실행된다. ShedLock 같은 분산 스케줄 잠금은
+  범위 밖이므로 다중 인스턴스 환경에서는 한 인스턴스에서만 켜야 한다.
+- 배치와 사용자 요청의 read-through가 같은 용어를 동시에 갱신할 수 있다. 매핑 저장은
+  멱등이라 데이터는 깨지지 않지만 Provider 호출이 한 번 더 일어날 수 있다.
+- 순위 키가 UTC 날짜라서 KST 04:00 실행 시 "전날(UTC)"은 직전에 끝난 UTC 하루(KST 기준
+  전전날 09:00 ~ 전날 09:00)다.
+- 실행은 스케줄러 단일 스레드에서 순차 처리되며, 실패한 용어의 재시도는 하지 않고 다음 사용자
+  요청의 read-through에 맡긴다.
 
 ## 현재 상태
 

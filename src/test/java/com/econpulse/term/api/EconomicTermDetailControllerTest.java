@@ -33,6 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(EconomicTermController.class)
 class EconomicTermDetailControllerTest {
 
+    private static final String MOCK_MVC_REMOTE_ADDR = "127.0.0.1";
+
     private final MockMvc mockMvc;
 
     @MockitoBean
@@ -48,7 +50,7 @@ class EconomicTermDetailControllerTest {
 
     @Test
     void successfulDetailUsesOrchestrationBoundaryAndKeepsResponseContract() throws Exception {
-        when(detailFacade.findByIdAndRecordView(7L)).thenReturn(detail());
+        when(detailFacade.findByIdAndRecordView(7L, MOCK_MVC_REMOTE_ADDR)).thenReturn(detail());
 
         mockMvc.perform(get("/api/v1/terms/7")
                         .header("X-Request-Id", "client-request-1234"))
@@ -64,13 +66,13 @@ class EconomicTermDetailControllerTest {
                 .andExpect(jsonPath("$.score").doesNotExist())
                 .andExpect(jsonPath("$.rank").doesNotExist());
 
-        verify(detailFacade).findByIdAndRecordView(7L);
+        verify(detailFacade).findByIdAndRecordView(7L, MOCK_MVC_REMOTE_ADDR);
         verifyNoInteractions(economicTermService);
     }
 
     @Test
     void failOpenApplicationResultRemains200WithoutRedisDetails() throws Exception {
-        when(detailFacade.findByIdAndRecordView(7L)).thenReturn(detail());
+        when(detailFacade.findByIdAndRecordView(7L, MOCK_MVC_REMOTE_ADDR)).thenReturn(detail());
 
         mockMvc.perform(get("/api/v1/terms/7"))
                 .andExpect(status().isOk())
@@ -81,7 +83,7 @@ class EconomicTermDetailControllerTest {
 
     @Test
     void missingTermKeeps404Contract() throws Exception {
-        when(detailFacade.findByIdAndRecordView(99L)).thenThrow(new TermNotFoundException());
+        when(detailFacade.findByIdAndRecordView(99L, MOCK_MVC_REMOTE_ADDR)).thenThrow(new TermNotFoundException());
 
         mockMvc.perform(get("/api/v1/terms/99"))
                 .andExpect(status().isNotFound())
@@ -104,7 +106,7 @@ class EconomicTermDetailControllerTest {
 
     @Test
     void unexpectedFailureReturnsSanitized500WithRequestIdHeader() throws Exception {
-        when(detailFacade.findByIdAndRecordView(7L)).thenThrow(new RuntimeException("internal-secret"));
+        when(detailFacade.findByIdAndRecordView(7L, MOCK_MVC_REMOTE_ADDR)).thenThrow(new RuntimeException("internal-secret"));
 
         mockMvc.perform(get("/api/v1/terms/7")
                         .header("X-Request-Id", "error-request-1234"))

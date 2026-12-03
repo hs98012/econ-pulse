@@ -36,10 +36,10 @@ public class EconomicTermDetailFacade {
         this.metrics = metrics;
     }
 
-    public EconomicTermDetailResult findByIdAndRecordView(Long termId) {
+    public EconomicTermDetailResult findByIdAndRecordView(Long termId, String clientIp) {
         EconomicTermDetailResult detail = economicTermService.findById(termId);
         try {
-            popularTermService.recordSearch(new RecordTermSearchCommand(detail.id()));
+            popularTermService.recordSearch(new RecordTermSearchCommand(detail.id(), clientIp));
             metrics.recordSucceeded();
         } catch (PopularTermStoreException exception) {
             if (exception.getReason() != PopularTermStoreException.Reason.UNAVAILABLE) {

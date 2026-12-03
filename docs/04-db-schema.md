@@ -157,22 +157,36 @@ Phase 2 용어 삭제는 `economic_terms.status = INACTIVE`로 처리한다.
 
 ### 실시간 인기 검색어
 
-- 키: `econpulse:popular-terms:{UTC yyyy-MM-dd}`
+- 키: `econpulse:popular-terms:v2:{UTC yyyy-MM-dd}` (v1 key는 읽지 않으며 7일 TTL로 만료)
 - 자료구조: Sorted Set
-- member: `EconomicTerm.id` 문자열
+- member: `Long.MAX_VALUE - EconomicTerm.id`를 19자리로 0패딩한 10진 문자열
+  (예: ID 1 → `9223372036854775806`)
 - score: 상세 조회 성공 누적 횟수인 비음수 안전 정수
-- 기록: `ZINCRBY`
+- 기록: Lua 스크립트 한 번으로 `ZINCRBY`와 `PEXPIRE {7일}`을 원자적으로 실행
 - 조회: `ZREVRANGE ... WITHSCORES`
-- TTL: 매 증가 후 7일로 갱신
+- TTL: 증가와 같은 스크립트에서 7일로 갱신하며 TTL 없는 key를 남기지 않는다
+  (`docs/08-popular-term-policy.md` 기록 원자성과 응답 타임아웃 한계)
 
-Redis에서 요청 limit만 조회하고 그 범위 안에서 score 내림차순, 용어 ID 오름차순으로
-2차 정렬한다. limit 경계 밖의 동점 후보는 추가 조회하지 않는다. Application Query가
-ACTIVE MySQL 용어 정보를 한 번에 결합하고 미존재·INACTIVE ID를 제외한 뒤 rank를 재계산한다.
+### 상세 조회 중복 제거 marker
+
+- 키: `econpulse:popular-terms:viewed:{economicTermId}:{HMAC-SHA256(secret, clientIp) hex}`
+  (secret은 `ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET`, 저장하지 않음)
+- 자료구조: String, 값 `1`
+- 기록: `SET ... NX PX {view-dedup-window}` (기본 30분). 생성 성공일 때만 `ZINCRBY`한다.
+- TTL: 최초 생성 시 window로 고정하며 재조회가 TTL을 연장하지 않는다.
+- 원본 IP는 저장하지 않는다.
+
+Redis에서 요청 limit만 `ZREVRANGE` 한 번으로 조회한다. 고정 폭 보수 member 덕분에 같은
+score의 Redis 정렬(사전 역순)이 용어 ID 오름차순과 같으므로, limit 경계에 걸린 동점까지 key
+전체 기준 score 내림차순·용어 ID 오름차순이 보장된다(`docs/08-popular-term-policy.md` 결정
+P-1). Application Query가 ACTIVE MySQL 용어 정보를 한 번에 결합하고 미존재·INACTIVE ID를
+제외한 뒤 rank를 재계산하며, 제외된 수만큼 보충 조회하지 않는다(결정 P-2).
 
 ### 운영 정책
 
 - 실시간 Adapter는 Redis 장애를 `PopularTermStoreException(UNAVAILABLE)`으로 변환한다.
-- 공개 ACTIVE 경제용어 상세 조회 성공만 UTC 오늘 key에 요청당 1회 기록한다. 목록·검색,
+- 공개 ACTIVE 경제용어 상세 조회 성공만 UTC 오늘 key에 기록하며 같은 클라이언트 IP의
+  window 안 재조회는 기록하지 않는다. 목록·검색,
   관련 뉴스, 인기 순위 자체와 내부 API는 기록하지 않는다.
 - 인기 순위 조회 Redis 장애는 503이며 상세 조회 후 기록 장애는 warning을 남기고 상세
   응답을 유지하는 fail-open이다.

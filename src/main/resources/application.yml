@@ -44,9 +44,19 @@ econpulse:
     key-prefix: ${ECONPULSE_POPULAR_TERMS_KEY_PREFIX:econpulse:popular-terms}
     retention: ${ECONPULSE_POPULAR_TERMS_RETENTION:7d}
     max-query-size: ${ECONPULSE_POPULAR_TERMS_MAX_QUERY_SIZE:100}
+    view-dedup-window: ${ECONPULSE_POPULAR_TERMS_VIEW_DEDUP_WINDOW:30m}
+    viewer-key:
+      # Required, no default: Base64 of at least 32 random bytes. Never commit a real value.
+      secret: ${ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET:}
   news:
     cache-ttl: ${ECONPULSE_NEWS_CACHE_TTL:30m}
     cache-fetch-size: ${ECONPULSE_NEWS_CACHE_FETCH_SIZE:100}
+    popular-prefetch:
+      enabled: ${ECONPULSE_NEWS_POPULAR_PREFETCH_ENABLED:false}
+      cron: ${ECONPULSE_NEWS_POPULAR_PREFETCH_CRON:0 0 4 * * *}
+      zone: ${ECONPULSE_NEWS_POPULAR_PREFETCH_ZONE:Asia/Seoul}
+      top-size: ${ECONPULSE_NEWS_POPULAR_PREFETCH_TOP_SIZE:50}
+      call-interval: ${ECONPULSE_NEWS_POPULAR_PREFETCH_CALL_INTERVAL:200ms}
     provider:
       type: ${ECONPULSE_NEWS_PROVIDER_TYPE:none}
     naver:

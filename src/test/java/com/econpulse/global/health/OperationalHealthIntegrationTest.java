@@ -17,7 +17,7 @@ import com.econpulse.news.infrastructure.metrics.MicrometerNewsIngestionMetrics;
 import com.econpulse.popular.api.PopularTermController;
 import com.econpulse.popular.application.PopularTermMetrics;
 import com.econpulse.popular.infrastructure.metrics.MicrometerPopularTermMetrics;
-import com.econpulse.support.AbstractIntegrationTest;
+import com.econpulse.support.AbstractRedisIntegrationTest;
 import com.econpulse.term.api.EconomicTermController;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -31,23 +31,12 @@ import org.springframework.boot.actuate.health.HealthEndpointGroups;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.core.env.Environment;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers(disabledWithoutDocker = true)
-class OperationalHealthIntegrationTest extends AbstractIntegrationTest {
-
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-            .withExposedPorts(6379);
+class OperationalHealthIntegrationTest extends AbstractRedisIntegrationTest {
 
     private final MockMvc mockMvc;
     private final HealthEndpoint healthEndpoint;
@@ -89,12 +78,6 @@ class OperationalHealthIntegrationTest extends AbstractIntegrationTest {
         this.newsIngestionMetrics = newsIngestionMetrics;
         this.termNewsMappingMetrics = termNewsMappingMetrics;
         this.popularTermMetrics = popularTermMetrics;
-    }
-
-    @DynamicPropertySource
-    static void redisProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     }
 
     @Test

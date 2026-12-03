@@ -3,7 +3,7 @@ package com.econpulse.popular.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.econpulse.popular.application.port.PopularTermStore;
-import com.econpulse.support.AbstractIntegrationTest;
+import com.econpulse.support.AbstractRedisIntegrationTest;
 import com.econpulse.term.domain.EconomicTerm;
 import com.econpulse.term.domain.EconomicTermAlias;
 import com.econpulse.term.infrastructure.EconomicTermAliasRepository;
@@ -17,21 +17,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest
-@Testcontainers(disabledWithoutDocker = true)
-class PopularTermQueryIntegrationTest extends AbstractIntegrationTest {
+class PopularTermQueryIntegrationTest extends AbstractRedisIntegrationTest {
 
     private static final LocalDate DATE = LocalDate.parse("2026-07-16");
     private static final LocalDate NEXT_DATE = LocalDate.parse("2026-07-17");
-
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-            .withExposedPorts(6379);
 
     private final PopularTermQueryService queryService;
     private final PopularTermStore store;
@@ -56,8 +47,6 @@ class PopularTermQueryIntegrationTest extends AbstractIntegrationTest {
 
     @DynamicPropertySource
     static void redisProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("econpulse.popular-terms.key-prefix", () -> "econpulse:test:popular-query");
     }
 

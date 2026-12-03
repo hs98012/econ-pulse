@@ -26,7 +26,9 @@ cp .env.example .env
 ```
 
 `.env.example`은 로컬 placeholder만 포함한다. `.env`는 Git에서 제외되며 스크립트가 값을
-출력하지 않는다. `run-local.sh`는 Java 17, Docker daemon과 Compose plugin을 검사하고
+출력하지 않는다. `ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET`을 비워 두면
+`run-local.sh`, seed 스크립트와 `verify-clean-environment.sh`가 `scripts/viewer-key-env.sh`로
+실행마다 임시 HMAC 키를 생성한다(재시작하면 중복 조회 판단이 초기화된다). `run-local.sh`는 Java 17, Docker daemon과 Compose plugin을 검사하고
 MySQL·Redis를 시작해 health를 기다린 뒤 local profile 애플리케이션을 foreground로
 실행한다. 다른 터미널에서 다음을 확인한다.
 
@@ -65,6 +67,10 @@ docker compose down
 - Logstash JSON console 로그와 환경변수 기반 MySQL·Redis 설정
 - Provider 기본 `none`; Naver 선택 시에만 외부 주입한 Client ID·Secret 사용
 - 관련 뉴스 캐시 TTL 기본 30분. `ECONPULSE_NEWS_CACHE_TTL`로 변경 가능
+- 인기 용어 중복 조회 판단 HMAC 키 `ECONPULSE_POPULAR_TERMS_VIEWER_KEY_SECRET` 필수.
+  Base64 32바이트 이상을 secret manager 등 외부에서 주입한다(`openssl rand -base64 32`).
+  기본값이 없어 누락·Base64 오류·32바이트 미만이면 기동 실패한다. 값은 저장소·로그에 남기지
+  않는다. 교체는 재배포만으로 가능하며 영향은 `docs/08-popular-term-policy.md`를 따른다.
 - 내부 API 기본 비활성
 - health detail 비노출, Actuator web endpoint `health,info`만 노출
 - Micrometer는 내부 MeterRegistry에만 기록하고 `/actuator/metrics`와

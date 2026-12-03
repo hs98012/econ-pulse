@@ -1,5 +1,7 @@
 package com.econpulse.support;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.annotation.DirtiesContext;
@@ -25,5 +27,15 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.password", MYSQL::getPassword);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("econpulse.popular-terms.viewer-key.secret", () -> TEST_VIEWER_KEY_SECRET);
+    }
+
+    // Generated per test JVM so that no viewer-key secret is ever committed.
+    private static final String TEST_VIEWER_KEY_SECRET = randomBase64Secret();
+
+    public static String randomBase64Secret() {
+        byte[] secret = new byte[32];
+        new SecureRandom().nextBytes(secret);
+        return Base64.getEncoder().encodeToString(secret);
     }
 }

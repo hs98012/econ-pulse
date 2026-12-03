@@ -3,6 +3,7 @@ package com.econpulse.testdata;
 import com.econpulse.news.application.NewsUrl;
 import com.econpulse.news.application.NewsUrlHasher;
 import com.econpulse.popular.infrastructure.redis.PopularTermRedisKey;
+import com.econpulse.popular.infrastructure.redis.PopularTermRedisMember;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -81,7 +82,7 @@ public class LoadTestDataGenerator {
         String key = popularTermRedisKey.daily(LocalDate.now(clock));
         for (int index = 0; index < termIds.size(); index++) {
             long score = 10L + (index * 37L) % 991L;
-            redisTemplate.opsForZSet().addIfAbsent(key, Long.toString(termIds.get(index)), score);
+            redisTemplate.opsForZSet().addIfAbsent(key, PopularTermRedisMember.encode(termIds.get(index)), score);
         }
         redisTemplate.expire(key, POPULAR_TERM_RETENTION);
     }

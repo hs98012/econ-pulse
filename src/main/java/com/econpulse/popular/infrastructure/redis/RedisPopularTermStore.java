@@ -11,12 +11,21 @@ import java.util.Set;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class RedisPopularTermStore implements PopularTermStore {
 
     static final long MAX_SAFE_SCORE = 9_007_199_254_740_991L;
+
+    // ZINCRBY and PEXPIRE run as one atomic script, so a counted view never leaves the daily key
+    // without its retention TTL. Returns the new score as Redis's decimal string reply.
+    private static final RedisScript<String> INCREMENT_WITH_RETENTION = RedisScript.of("""
+            local score = redis.call('ZINCRBY', KEYS[1], 1, ARGV[1])
+            redis.call('PEXPIRE', KEYS[1], ARGV[2])
+            return score
+            """, String.class);
 
     private static final Comparator<ScoredTerm> RESULT_ORDER = Comparator
             .comparingLong(ScoredTerm::score).reversed()
@@ -43,16 +52,13 @@ public class RedisPopularTermStore implements PopularTermStore {
         }
         String key = redisKey.daily(date);
         try {
-            Double score = redisTemplate.opsForZSet()
-                    .incrementScore(key, PopularTermRedisMember.encode(economicTermId), 1.0);
-            validateScore(score);
-            Boolean expirationSet = redisTemplate.expire(key, properties.retention());
-            if (!Boolean.TRUE.equals(expirationSet)) {
-                throw new PopularTermStoreException(
-                        PopularTermStoreException.Reason.UNAVAILABLE,
-                        "Popular term retention could not be applied."
-                );
-            }
+            String score = redisTemplate.execute(
+                    INCREMENT_WITH_RETENTION,
+                    List.of(key),
+                    PopularTermRedisMember.encode(economicTermId),
+                    Long.toString(properties.retention().toMillis())
+            );
+            validateScore(parseScore(score));
         } catch (DataAccessException exception) {
             throw unavailable(exception);
         }
@@ -101,6 +107,17 @@ public class RedisPopularTermStore implements PopularTermStore {
             );
         }
         return new ScoredTerm(economicTermId, validateScore(tuple.getScore()));
+    }
+
+    private Double parseScore(String reply) {
+        if (reply == null) {
+            return null;
+        }
+        try {
+            return Double.valueOf(reply);
+        } catch (NumberFormatException exception) {
+            throw invalidData("Popular term score is not a non-negative safe integer.");
+        }
     }
 
     private long validateScore(Double value) {

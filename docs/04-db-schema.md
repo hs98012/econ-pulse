@@ -122,9 +122,10 @@ Phase 2 용어 삭제는 `economic_terms.status = INACTIVE`로 처리한다.
 - member: `Long.MAX_VALUE - EconomicTerm.id`를 19자리로 0패딩한 10진 문자열
   (예: ID 1 → `9223372036854775806`)
 - score: 상세 조회 성공 누적 횟수인 비음수 안전 정수
-- 기록: `ZINCRBY`
+- 기록: Lua 스크립트 한 번으로 `ZINCRBY`와 `PEXPIRE {7일}`을 원자적으로 실행
 - 조회: `ZREVRANGE ... WITHSCORES`
-- TTL: 매 증가 후 7일로 갱신
+- TTL: 증가와 같은 스크립트에서 7일로 갱신하며 TTL 없는 key를 남기지 않는다
+  (`docs/08-popular-term-policy.md` 기록 원자성과 응답 타임아웃 한계)
 
 ### 상세 조회 중복 제거 marker
 

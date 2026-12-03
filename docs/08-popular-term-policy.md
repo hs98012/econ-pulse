@@ -13,8 +13,10 @@ MySQL Snapshot, 과거 조회와 스케줄러는 완료 범위 밖의 운영 개
 - key: `econpulse:popular-terms:v2:{UTC yyyy-MM-dd}`
 - member: `Long.MAX_VALUE - economicTermId`를 19자리로 0패딩한 10진 문자열
   (`PopularTermRedisMember`, 예: ID 1 → `9223372036854775806`)
-- score: `ZINCRBY`로 증가하는 상세 조회 성공 횟수
-- TTL: 각 증가 성공 후 7일로 갱신
+- score: 상세 조회 성공 횟수
+- 기록: Lua 스크립트 한 번(`EVALSHA`)으로 `ZINCRBY`와 `PEXPIRE {7일}`을 원자적으로 실행
+- TTL: 증가와 같은 스크립트에서 7일로 갱신한다. 증가와 TTL은 함께 적용되거나 함께 적용되지
+  않으며 TTL 없는 일간 key를 남기지 않는다.
 
 Application의 score는 `long`이다. Adapter는 Redis `Double`이 null, 비유한 값, 음수,
 소수 또는 IEEE-754 최대 안전 정수 `9,007,199,254,740,991` 초과이면
@@ -63,8 +65,28 @@ score 검증·복원이 복잡해지고 ID 범위가 제한된다. 보수 0패�
 ## 장애와 책임 분리
 
 Spring Data Redis 접근 오류는 연결 정보나 명령을 노출하지 않는
-`PopularTermStoreException(UNAVAILABLE)`으로 변환한다. TTL 실패도 성공으로 숨기지
-않는다. 향후 HTTP 계층은 이를 503 또는 별도 fallback 정책으로 연결할 수 있다.
+`PopularTermStoreException(UNAVAILABLE)`으로 변환한다. 향후 HTTP 계층은 이를 503 또는 별도
+fallback 정책으로 연결할 수 있다.
+
+### 기록 원자성과 응답 타임아웃 한계
+
+이전에는 `ZINCRBY`와 `EXPIRE`를 따로 호출해, 그날 key를 처음 만든 증가에서 `EXPIRE`만 실패하면
+점수는 반영되고 TTL 없는 key가 남았다. 이를 Lua 스크립트 하나로 묶었다. MULTI/EXEC 대신 Lua를
+고른 이유는 왕복 1회이고, 스크립트가 새 score를 반환해 기존 score 검증을 그대로 쓸 수 있으며,
+`SessionCallback`으로 연결을 묶을 필요가 없어서다. Redis 스크립트는 실패 시 롤백하지 않지만
+같은 key에 유효한 인자로 실행하는 `ZINCRBY`·`PEXPIRE` 사이에 오류가 날 여지는 없다. key가 다른
+자료형으로 손상된 경우 첫 명령 `ZINCRBY`가 실패하므로 아무것도 쓰지 않는다.
+
+원자성은 Redis 안의 실행에만 적용된다. 스크립트가 Redis에 도착해 실행된 뒤 응답이 명령
+타임아웃(`spring.data.redis.timeout`, 기본 2초) 안에 돌아오지 않거나 연결이 끊기면, 클라이언트는
+실행 여부를 알 수 없어 `UNAVAILABLE`로 처리한다.
+
+- 실제로 실행됐다면 점수와 TTL은 정상 반영된다. 집계 누락이나 TTL 없는 key는 없지만, warning
+  로그와 `unavailable` 기록 지표가 실제보다 많이 잡힌다.
+- 실행되지 않았다면 아무것도 쓰지 않는다. 중복 제거 marker는 이미 생성됐으므로 아래 "조회 중복
+  제거"의 과소 집계 1건과 같다.
+- 재시도하지 않으므로 어느 경우에도 이중 집계는 없다. 재시도를 도입하려면 요청 ID 기반 멱등
+  처리가 먼저 필요하다.
 
 Redis Sorted Set은 실시간 점수만 담당한다. 공개 API의 Redis 장애는
 `503 POPULAR_TERM_STORE_UNAVAILABLE`로 변환하고 빈 배열이나 Snapshot으로 대체하지 않는다.
@@ -129,8 +151,11 @@ Redis에만 존재하거나 INACTIVE인 ID는 Redis에서 삭제하지 않고 �
   않으므로 UTC 자정을 걸친 window 안의 재조회도 한 번만 집계한다.
 - 설정: `econpulse.popular-terms.view-dedup-window`
   (`ECONPULSE_POPULAR_TERMS_VIEW_DEDUP_WINDOW`, 기본 `30m`, 0 이하는 기동 실패).
-- 원자성: marker 생성과 `ZINCRBY`는 하나의 Redis 연산이 아니다. marker 생성 후 증가가
+- 원자성: marker 생성과 score 증가 스크립트는 하나의 Redis 연산이 아니다. marker 생성 후 증가가
   실패하면 해당 조회 1건은 집계되지 않는다(과소 집계 허용). 이중 집계는 발생하지 않는다.
+  marker는 증가 실패와 무관하게 window 동안 남으므로, 같은 조회자가 window 안에 다시 조회해도
+  중복으로 판단해 복구되지 않는다. 실패가 없었어도 window 안 재조회는 집계되지 않으므로 순손실은
+  조회자·용어·window당 1점이며, marker가 만료된 뒤 첫 조회부터 다시 집계된다.
 - 한계: NAT·사내망처럼 IP를 공유하는 사용자는 한 명으로 집계된다. 역방향 프록시 뒤에
   배포하면 신뢰 프록시 설정 후 실제 클라이언트 IP를 넘기도록 바꿔야 한다. 인증이 생기면
   사용자 ID를 viewer key 원천으로 교체한다.
@@ -143,5 +168,5 @@ Redis에만 존재하거나 INACTIVE인 ID는 Redis에서 삭제하지 않고 �
 ID만 포함한 warning 후 fail-open한다. 상세 API는
 200과 기존 DTO를 반환한다. 저장소 손상과 예상하지 못한 RuntimeException은 숨기지 않으며
 재시도나 MySQL fallback은 없다. 인기 순위 조회의 Redis 장애는 기존 503을 유지한다.
-MySQL 읽기와 Redis 기록은 XA·Redis transaction으로 묶지 않으며 동시 증가는 기존
-`ZINCRBY` 원자성에 맡긴다.
+MySQL 읽기와 Redis 기록은 XA·Redis transaction으로 묶지 않으며 동시 증가는 증가 스크립트의
+원자적 실행에 맡긴다.
